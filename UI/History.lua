@@ -72,9 +72,15 @@ function H:SelectNewest()
     Chart.offset = nil
 end
 
--- The totals page comes with the strip, and goes with it.
+-- The totals page comes with the strip, and goes with it. From a session's zones it is the zones' one.
 local function totalsPage(on)
-    if on then Details.page = "totals" elseif Details.page == "totals" then Details.page = nil end
+    local page = Details.page
+    local zones = page == "zones" or page == "zonetotals"
+    if on then
+        Details.page = zones and "zonetotals" or "totals"
+    elseif page == "totals" or page == "zonetotals" then
+        Details.page = zones and "zones" or nil
+    end
 end
 
 -- F.ALL for all characters.

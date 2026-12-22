@@ -9,8 +9,11 @@ local Stats, Format, D, F, W, Theme = ns.Stats, ns.Format, ns.HistoryData, ns.Hi
 local LEFT, MIDDLE, RIGHT = 20, 248, 533
 local LEFT_WIDTH, COLUMN = 210, 267
 local TOP, HEIGHT = 304, 200
-local SWITCH_TOP, PAGE_TOP = 302, 326 -- the switch over the middle column, and the shorter list under it
-local SWITCH_WIDTH = 66
+local SWITCH_TOP, PAGE_TOP = 302, 324 -- the switch over the middle column, and the shorter list under it
+-- The pages of the middle column, left to right: at most four of them at a time.
+local PAGES = { { key = "earnings", text = "Earnings", width = 62 }, { key = "zones", text = "Zones", width = 50 },
+    { key = "run", text = "This run", width = 60 }, { key = "totals", text = "Totals", width = 52 },
+    { key = "zonetotals", text = "Zone totals", width = 80 } }
 local TEXT, SMALL = "body", "small"
 local NUMBER, GOLD_NUMBER, COIN = 18, 16, 12 -- sizes of the main number, on the gold tab, and of its coins
 
@@ -143,7 +146,7 @@ end
 -- Middle: the breakdown
 ---------------------------------------------------------------------------
 local function rowHeight(item, index)
-    if item.head then return index == 1 and 20 or 28 end
+    if item.head then return index == 1 and 20 or 24 end
     if item.note then return (index == 1 or item.tall) and 34 or 20 end
     return item.link and 22 or item.total and 21 or 18
 end
@@ -158,7 +161,7 @@ local function makeRow(row)
     W.Tooltip(row, function(self)
         local item = self.item
         if not item or item.note then return nil end
-        if item.tip then return item.tip end
+        if item.tip then return type(item.tip) == "function" and item.tip() or item.tip end
         if item.head then return W.IsCut(self.label) and { item.text } or nil end
         if item.link then return nil, item.link end
         if not (W.IsCut(self.label) or W.IsCut(self.value) or W.IsCut(self.rate)) then return nil end
@@ -180,9 +183,12 @@ local function fillRow(row, item, height)
     row.rule:SetShown(item.total == true)
     row.label:SetWordWrap(item.note == true)
     if item.head then fillHeading(row, item, height) return end
-    Theme:TextColor(row.label, item.note and "text.muted" or "text.body")
-    Theme:TextColor(row.value, "text.value")
-    if item.color then
+    Theme:TextColor(row.label, (item.note or item.muted) and "text.muted" or "text.body")
+    Theme:TextColor(row.value, item.muted and "text.muted" or "text.value")
+    if item.time then
+        row.share:SetText(item.time)
+        columns(row, height, 0, COLUMN, 56, item.value and 80 or 0, 0)
+    elseif item.color then
         row.swatch:SetColorTexture(item.color[1], item.color[2], item.color[3])
         W.Place(row.swatch, 0, 5, 8, 8)
         columns(row, height, 14, COLUMN, 34, 78, 70)
@@ -295,12 +301,10 @@ local function runItems(e, entries)
 end
 
 ---------------------------------------------------------------------------
--- The switch over the middle column: where the amounts came from; for a run, the run itself; and
--- while the filter strip is open, the totals.
+-- The switch over the middle column: where the amounts came from; for a session, its zones; for a run,
+-- the run itself; and while the filter strip is open, the totals and the zones of all of them.
 local function makeSwitch(self, f)
-    self.switch = ns.HistoryChart.Segments(f, MIDDLE + 3 * SWITCH_WIDTH - 2, SWITCH_TOP,
-        { { key = "earnings", text = "Earnings", width = SWITCH_WIDTH }, { key = "run", text = "This run", width = SWITCH_WIDTH },
-            { key = "totals", text = "Totals", width = SWITCH_WIDTH } },
+    self.switch = ns.HistoryChart.Segments(f, MIDDLE + COLUMN, SWITCH_TOP, PAGES,
         function(page)
             self.page = page
             ns.History:Redraw()
@@ -327,20 +331,33 @@ function V:Draw(e, q, entries, block, peers, view, total)
     local record = e and e.record
     local sameRecord = self.shownRecord == record
     local isRun = e ~= nil and e.kind == "run"
-    local page = (not e or total and self.page == "totals") and "totals" or isRun and self.page == "run" and "run" or "earnings"
-    if page == "totals" then sameRecord = self.shownView == view.filter and self.shownAll == view.all end
+    -- A type of run or a place leaves no whole sessions, and zones are only known of those.
+    local can = { earnings = e ~= nil, zones = e ~= nil and not isRun, run = isRun, totals = total ~= nil,
+        zonetotals = total ~= nil and total.sessions > 0 and not view.filter.kind }
+    local page = self.page
+    if not can[page or ""] then page = (not e or page == "zonetotals" and total) and "totals" or "earnings" end
+    if page == "totals" or page == "zonetotals" then sameRecord = self.shownView == view.filter and self.shownAll == view.all end
     if not sameRecord or self.shownPage ~= page or (page ~= "run" and self.shownTab ~= q.tab) then self.breakdown.offset = 0 end
     self.shownPage = page
-    local switched = isRun or (e ~= nil and total ~= nil)
-    self.switch.earnings:SetShown(switched)
-    self.switch.run:SetShown(isRun)
-    self.switch.totals:SetShown(e ~= nil and total ~= nil)
-    W.Place(self.switch.totals, MIDDLE + (isRun and 2 or 1) * (SWITCH_WIDTH - 1), SWITCH_TOP)
+    local switched = e ~= nil or can.zonetotals
+    local x = MIDDLE
+    for _, p in ipairs(PAGES) do
+        local shown = switched and can[p.key]
+        self.switch[p.key]:SetShown(shown)
+        if shown then
+            W.Place(self.switch[p.key], x, SWITCH_TOP)
+            x = x + p.width - 1 -- neighbours share a border
+        end
+    end
     ns.HistoryChart.SetActive(self.switch, page)
     local top = switched and PAGE_TOP or TOP
     self.breakdown:SetArea(top, TOP + HEIGHT - top)
     if page == "totals" then
         self.breakdown:Set(total and total.sessions > 0 and F.TotalsPage(view, total, q) or {})
+    elseif page == "zonetotals" then
+        self.breakdown:Set(ns.HistoryZones.TotalsPage(view, total, q))
+    elseif page == "zones" then
+        self.breakdown:Set(ns.HistoryZones.SessionPage(e, q))
     elseif page == "run" then
         self.breakdown:Set(D.RunPage(entries, e))
     else

@@ -116,6 +116,7 @@ local defaults = {
     },
     characters = {},
     jumpers = {}, -- [player GUID] = { jumps, bestStreak }; see Jumps.lua
+    zoneNames = {}, -- [map ID] = name; see Zones.lua
     charSettings = {}, -- [player GUID] = { theme }; see ThemeManager.lua
 }
 

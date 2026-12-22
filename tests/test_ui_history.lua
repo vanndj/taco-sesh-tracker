@@ -466,7 +466,7 @@ end
 test("a run has a second page for its place and bosses", function()
     local ns, H = withRuns()
     H:Toggle(); H:Select(2); H:SetTab("honor")
-    eq(H.pages.earnings:IsShown(), false) -- a session
+    eq(H.pages.earnings:IsShown(), true); eq(H.pages.zones:IsShown(), true); eq(H.pages.run:IsShown(), false) -- a session
     H:Select(3)
     eq(H.pages.earnings:IsShown(), true); eq(H.pages.run:IsShown(), true); eq(H.pages.earnings.active:IsShown(), true)
     ok(listText(H.breakdown):find("^Player kills"), listText(H.breakdown))

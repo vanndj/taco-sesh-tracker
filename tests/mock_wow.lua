@@ -65,6 +65,8 @@ function ResetMock()
         atlases = nil,       -- name -> { file, leftTexCoord, rightTexCoord, topTexCoord, bottomTexCoord }; nil = none known
         difficulty = 1,      -- GetInstanceInfo()'s difficultyID
         uiMap = nil,         -- C_Map.GetBestMapForUnit()
+        maps = {},           -- C_Map.GetMapInfo(): map ID -> { name, mapType, parentMapID }
+        zoneText = nil,      -- GetRealZoneText()
         subZone = "",        -- GetSubZoneText()
         dead = {},           -- unit -> what UnitIsDead() returns
         names = {},          -- unit -> name for units that aren't in the group
@@ -547,7 +549,14 @@ function ResetMock()
     _G.GetNumGroupMembers = function() return #mock.group > 0 and #mock.group + 1 or 0 end
     _G.GetCursorPosition = function() return mock.cursor[1], mock.cursor[2] end
 
-    _G.C_Map = { GetBestMapForUnit = function() return mock.uiMap end }
+    _G.C_Map = {
+        GetBestMapForUnit = function() return mock.uiMap end,
+        GetMapInfo = function(id)
+            local m = mock.maps[id]
+            return m and { mapID = id, name = m[1], mapType = m[2], parentMapID = m[3] } or nil
+        end,
+    }
+    _G.GetRealZoneText = function() return mock.zoneText end
     _G.GetSubZoneText = function() return mock.subZone end
     _G.UnitIsDead = function(unit)
         if mock.dead[unit] == nil then return false end

@@ -2,7 +2,7 @@
 -- into the counter sets of the current session and its active run.
 local _, ns = ...
 local S = ns:NewModule("Session")
-local Stats = ns.Stats
+local Stats, Zones = ns.Stats, ns.Zones
 
 S.RELOG = 1800        -- a login within this long after lastSeen continues the session
 S.GRACE = 600         -- an automatic run survives this long outside its instance
@@ -21,6 +21,7 @@ local function newSession(now)
         start = now, stop = nil, played = 0, away = 0,
         startLevel = level, endLevel = level,
         stats = Stats.New(),
+        zones = {}, -- see Zones.lua
         runs = {},
         activeRun = nil,
     }
@@ -36,11 +37,13 @@ local function repairRun(run)
     if type(run.name) ~= "string" then run.name = "Run" end
     run.stats = Stats.Repair(run.stats)
     if run.statsAtLeave ~= nil then run.statsAtLeave = Stats.Repair(run.statsAtLeave) end
+    run.outside = type(run.outside) == "table" and { at = tonumber(run.outside.at), zones = Zones.Repair(run.outside.zones) or {} } or nil
     local v = run.visit
     if type(v) == "table" and type(v.before) == "table" and tonumber(v.start) and tonumber(v.played) then
         for _, k in ipairs({ "start", "played", "away", "earlier" }) do v[k] = tonumber(v[k]) end
         for _, k in ipairs({ "at", "played", "away" }) do v.before[k] = tonumber(v.before[k]) end
         v.stats, v.before.stats = Stats.Repair(v.stats), Stats.Repair(v.before.stats)
+        v.outside = Zones.Repair(v.outside)
     else
         run.visit = nil
     end
@@ -67,6 +70,7 @@ local function repairSession(s)
     s.away = tonumber(s.away) -- stays nil when it wasn't recorded
     s.start = tonumber(s.start) or ns.Now()
     s.stats = Stats.Repair(s.stats)
+    s.zones = Zones.Repair(s.zones) -- stays nil when none were recorded
     repairRuns(s)
     return s
 end
@@ -99,6 +103,43 @@ function S:ActiveRun()
 end
 
 ---------------------------------------------------------------------------
+-- Zones. What happens in a zone counts for it, unless a dungeon, raid or battleground run counts it. While
+-- such a run waits outside for the player to come back, that isn't known yet: until then it is
+-- kept apart in run.outside = { at = its leftAt, zones }. When the player comes back the run has it.
+---------------------------------------------------------------------------
+-- What was kept apart since the run was left. An older version of the addon leaves an earlier trip's behind.
+local function outsideOf(run)
+    local o = run.leftAt and run.outside
+    return type(o) == "table" and o.at == run.leftAt and type(o.zones) == "table" and o.zones or nil
+end
+
+-- The record of the place the player is in, in the open session; nil while a run has it all.
+function S:ZoneRecord()
+    local s = self:Current()
+    if not ns.ready or not s then return nil end
+    local run, zones = self:ActiveRun(), nil
+    if Zones.HasOwnRun(run) then
+        if not run.leftAt then return nil end
+        zones = outsideOf(run)
+        if not zones then
+            zones = {}
+            run.outside = { at = run.leftAt, zones = zones }
+        end
+    else
+        if type(s.zones) ~= "table" then s.zones = {} end
+        zones = s.zones
+    end
+    return Zones.Record(zones, self.place or Zones.UNKNOWN)
+end
+
+-- What was kept apart turned out to be the session's own.
+local function toSession(s, zones)
+    if not zones or next(zones) == nil then return end
+    if type(s.zones) ~= "table" then s.zones = {} end
+    Zones.Merge(s.zones, zones)
+end
+
+---------------------------------------------------------------------------
 -- Played time. `played` is all the time in game, and the clock boss kills go by. `away` is how much
 -- of it the player was marked away (AFK); rates leave that out (Stats.Active).
 ---------------------------------------------------------------------------
@@ -127,11 +168,25 @@ function S:Tick()
     addTime(s, elapsed, self.away)
     local run = self:ActiveRun()
     if run then addTime(run, elapsed, self.away) end
+    self:Look(now)
     local flag = awayFlag()
     if flag ~= nil then self.away = flag end
     ns.char.lastSeen = now
     if run and self.UpdateMatch then self:UpdateMatch(run, now) end
     if self.CheckRunTimeout then self:CheckRunTimeout(now) end
+end
+
+-- Adds the time since the last look to the zone the player was in, and looks where they are now. It
+-- can come between two ticks: the zones are then up to a minute ahead of the session.
+function S:Look(now)
+    local elapsed = clamp(now - (self.lookedAt or now))
+    self.lookedAt = now
+    if elapsed > 0 then
+        local zone = self:ZoneRecord()
+        Zones.Add(zone, "played", elapsed)
+        if self.away then Zones.Add(zone, "away", elapsed) end
+    end
+    self.place = Zones.Place()
 end
 
 -- Whether the player is away now, as far as is known.
@@ -173,7 +228,7 @@ end)
 function S:StartSession(now)
     local s = newSession(now or ns.Now())
     ns.char.current = s
-    self.lastTick = s.start
+    self.lastTick, self.lookedAt = s.start, s.start
     ns:Fire("SESSION_CHANGED", s)
     return s
 end
@@ -189,6 +244,7 @@ local function seal(session, stopTime)
     stopTime = math.max(session.start or 0, stopTime)
     if session.activeRun then S:CloseRunOf(session, stopTime) end
     session.activeRun, session.stop = nil, stopTime
+    if type(session.zones) == "table" then session.zones = Zones.Close(session.zones, session.stats.auctionValue ~= nil) end
 end
 
 -- Closes a session left open by another saved record, last seen at `lastSeen`, without moving it.
@@ -249,12 +305,12 @@ function S:OnLogin()
     local char = ns.char
     local now = ns.Now()
     local s = char.current
-    self.away = awayFlag() or false
+    self.away, self.place = awayFlag() or false, Zones.Place()
     char.lastSeen = tonumber(char.lastSeen)
     if s ~= nil then repairSession(s) end
     if s and char.lastSeen and (now - char.lastSeen) <= S.RELOG then
         -- Continue: logged-out time is never added to played.
-        self.lastTick = now
+        self.lastTick, self.lookedAt = now, now
         s.endLevel = math.max(tonumber(s.endLevel) or 0, UnitLevel("player") or 0)
         if self.ResumeRuns then self:ResumeRuns(s, now) end
         ns:Fire("SESSION_CHANGED", s)
@@ -304,11 +360,12 @@ local function markLeft(run, at)
     run.leftAt = at
     run.playedAtLeave, run.awayAtLeave = run.played, run.away
     run.statsAtLeave = Stats.Copy(run.stats)
+    run.outside = nil
 end
 
 local function clearLeft(run)
     run.leftAt, run.playedAtLeave, run.awayAtLeave, run.statsAtLeave = nil, nil, nil, nil
-    run.zonedOut, run.leftWing = nil, nil
+    run.zonedOut, run.leftWing, run.outside = nil, nil, nil
 end
 
 -- The player zoned out, so the instance may be reset before they are back. Logging out inside is
@@ -333,6 +390,7 @@ local function markReturn(run, now)
         -- Where the trip before this one began, in the run's played time.
         earlier = run.visit and run.visit.before.played,
         start = now, played = run.played, away = run.away, stats = Stats.New(),
+        outside = outsideOf(run), -- the trip itself: the session's own, should the run be split
         before = { at = run.leftAt, played = run.playedAtLeave, away = run.awayAtLeave,
             stats = run.statsAtLeave, wing = run.leftWing },
     }
@@ -357,6 +415,7 @@ function S:CloseRunOf(session, stopTime)
     if run.leftAt then
         -- Ends when it was left: time and stats after that belong to the session only.
         run.stop = run.leftAt
+        if run.playedAtLeave and run.statsAtLeave then toSession(session, outsideOf(run)) end
         if run.playedAtLeave then run.played, run.away = run.playedAtLeave, run.awayAtLeave end
         if run.statsAtLeave then run.stats = run.statsAtLeave end
     else
@@ -437,6 +496,7 @@ function S:SplitRun()
     run.stop = math.max(run.start or 0, before.at or v.start)
     run.played, run.away, run.stats = before.played or v.played, before.away, before.stats
     run.visit = nil
+    toSession(s, v.outside)
     s.runs[#s.runs + 1] = new
     s.activeRun = #s.runs
     return run, new, v.played
@@ -546,9 +606,12 @@ function S:ConfirmMatch()
     local now = ns.Now()
     local same = sameMatch(run, now)
     if same == nil then return end
+    if not same then self:Tick() end
     self.resumed = nil
     if not same then
+        local since = Zones.Beyond(Zones.Of(run), Zones.Of(resumed))
         run.leftAt, run.playedAtLeave, run.awayAtLeave, run.statsAtLeave = resumed.leftAt, resumed.played, resumed.away, resumed.stats
+        run.outside = { at = run.leftAt, zones = { [Zones.INSTANCE] = since } }
         local name, map = run.name, run.mapID
         run = self:StartRun(name, "battleground")
         run.mapID = map
@@ -645,10 +708,34 @@ function S:CheckInstance(reason)
     end
 end
 
+-- The map and the flight can lag behind the event that tells of a change.
+S.LOOK_AGAIN = 2
+local looking = false
+local function lookAgain()
+    if looking or not ns.ready then return end
+    looking = true
+    C_Timer.After(S.LOOK_AGAIN, function()
+        looking = false
+        if S:Current() then S:Look(ns.Now()) end
+    end)
+end
+
 ns:RegisterEvent("PLAYER_ENTERING_WORLD", function(_, isLogin, isReload)
     S:CheckInstance(not isLogin and not isReload and "arrived" or nil)
+    lookAgain()
 end)
-ns:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() S:CheckInstance() end)
+ns:RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
+    S:CheckInstance()
+    lookAgain()
+end)
+-- A flight takes the controls when it starts and gives them back when it lands.
+local function controls()
+    if not ns.ready or not S:Current() then return end
+    S:Look(ns.Now())
+    lookAgain()
+end
+ns:RegisterEvent("PLAYER_CONTROL_LOST", controls)
+ns:RegisterEvent("PLAYER_CONTROL_GAINED", controls)
 
 local function updateMatch()
     if not ns.ready then return end
@@ -681,17 +768,20 @@ end)
 -- Routing
 ---------------------------------------------------------------------------
 -- The counter sets that count what happens now: the session's and its active run's, and that of the
--- visit since the run was last returned to.
+-- visit since the run was last returned to. `zone` on the list is the record of the zone, if it counts there.
 function S:Sets()
     local s = self:Current()
     if not ns.ready or not s then return {} end
     local run = self:ActiveRun()
-    if not run then return { s.stats } end
-    return { s.stats, run.stats, run.visit and run.visit.stats or nil }
+    local zone = self:ZoneRecord()
+    if not run then return { s.stats, zone = zone } end
+    return { s.stats, run.stats, run.visit and run.visit.stats or nil, zone = zone }
 end
 
 local function each(fn)
-    for _, set in ipairs(S:Sets()) do fn(set) end
+    local sets = S:Sets()
+    for _, set in ipairs(sets) do fn(set) end
+    return sets.zone
 end
 
 -- PvP rewards and reputation can arrive a moment after the player has left the match.
@@ -702,17 +792,29 @@ local function eachLate(fn)
     if GetTime() <= settling.till then fn(settling.run.stats) else S.settling = nil end
 end
 
-ns:On("XP", function(source, n) each(function(set) Stats.AddXP(set, source, n) end) end)
-ns:On("GOLD", function(source, n) each(function(set) Stats.AddGold(set, source, n) end) end)
+ns:On("XP", function(source, n)
+    Zones.Add(each(function(set) Stats.AddXP(set, source, n) end), "xp", n)
+end)
+ns:On("GOLD", function(source, n)
+    local zone = each(function(set) Stats.AddGold(set, source, n) end)
+    local coin = source == "loot" or source == "quest"
+    if coin or source == "vendor" then Zones.Add(zone, "gold", n) end
+    if coin then
+        Zones.Add(zone, "farm", n)
+        Zones.Add(zone, "auction", n)
+    end
+end)
 ns:On("REPAIR", function(n) each(function(set) Stats.AddRepair(set, n) end) end)
-ns:On("DEATH", function() each(function(set) Stats.AddDeath(set) end) end)
+ns:On("DEATH", function() Zones.Add(each(function(set) Stats.AddDeath(set) end), "deaths", 1) end)
 ns:On("LOOT_VALUE", function(n, sets)
     for _, set in ipairs(sets) do Stats.AddLootValue(set, n) end
+    Zones.Add(sets.zone, "farm", n)
 end)
 ns:On("AUCTION_VALUE", function(n, sets)
     for _, set in ipairs(sets) do Stats.AddAuctionValue(set, n) end
+    Zones.Add(sets.zone, "auction", n)
 end)
-ns:On("KILL", function() each(function(set) Stats.AddKill(set) end) end)
+ns:On("KILL", function() Zones.Add(each(function(set) Stats.AddKill(set) end), "kills", 1) end)
 ns:On("LOOT", function(link, qty, quality)
     local threshold = ns.db and ns.db.settings.notableQuality or 2
     each(function(set) Stats.AddLoot(set, link, qty, quality, threshold) end)

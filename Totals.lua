@@ -8,7 +8,8 @@
 -- no change here. A counter is unknown in some sessions: `missing` says in how many, and for how
 -- much active time. One that isn't in `counts` at all is unknown in all of them.
 --
--- A character's archive is char.archive = { days = { ["2026-12-21"] = total }, places = { [key] = place } }.
+-- A character's archive is char.archive = { days = { ["2026-12-21"] = total }, places = { [key] = place },
+-- zones = { ["2026-12-21"] = ... } } (see Zones.lua).
 -- Older versions of the addon ignore it. Notable items and boss kills are not kept.
 local _, ns = ...
 local T = ns:NewModule("Totals")
@@ -229,13 +230,23 @@ function T.Trim(char, cap)
             if days[key] then add(day, days[key]) end
             add(day, ofSession(s))
             local changed = placesWith(places, s)
+            local zones = tableOf(archive.zones)
+            local zoneDay = ns.Zones.Archived(zones[key], s)
 
             days[key] = day
             for k, p in pairs(changed) do places[k] = p end
-            archive.days, archive.places = days, places
+            if zoneDay then zones[key] = zoneDay end
+            archive.days, archive.places, archive.zones = days, places, zones
             char.archive = archive
         end
         list[#list] = nil
+    end
+end
+
+-- Adds the zones of a character's archived sessions, by day as in T.ForCharacter, to a sum of Zones.lua.
+function T.ArchivedZones(sum, char, from, to)
+    for day, saved in pairs(tableOf(tableOf(tableOf(char).archive).zones)) do
+        if type(day) == "string" and inRange(day, from, to) then ns.Zones.AddArchived(sum, saved) end
     end
 end
 

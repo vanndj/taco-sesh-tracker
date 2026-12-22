@@ -19,6 +19,7 @@ Options.lua
 Format.lua
 Stats.lua
 Auction.lua
+Zones.lua
 Session.lua
 Jumps.lua
 Attribution.lua
@@ -35,6 +36,7 @@ HistoryData.lua
 Totals.lua
 HistoryFilter.lua
 Export.lua
+HistoryZones.lua
 UI\Widgets.lua
 UI\BossList.lua
 UI\LiveTooltip.lua

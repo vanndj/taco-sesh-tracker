@@ -4,6 +4,7 @@
 
 ### Added
 - **Export your history.** **Export** over the chart, or `/taco export`, opens a box with what History shows, ready to copy: a table of sessions or of runs for Excel or Google Sheets, or a short text for Discord or notes.
+- **Results by zone.** The addon now records what you earn in each open-world zone. In history, **Zones** ranks a session's zones by XP per hour, or by farm value per hour on the gold tab, with the time spent in each. With **Filter** open, **Zone totals** does the same for all sessions in the days and characters you picked. Dungeons, raids and battlegrounds stay with their runs, and flights are listed as travel. Sessions from before this update have no zones and say so. Archived sessions keep theirs in the totals.
 
 ## 0.21.0 - 2026-12-22
 
