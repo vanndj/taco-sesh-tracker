@@ -1,6 +1,6 @@
--- Taco Sesh Tracker: the box that takes the history out of the game (Export.lua), ready to copy. It
--- keeps to the sessions there were when the box opened; the one being played is taken as it is when a
--- format is picked.
+-- Taco Sesh Tracker: the box that takes the history out of the game (Export.lua), ready to copy. Each
+-- pick of a format takes the history as it is then; in between the text stays as it is, for the player
+-- may be copying it.
 local _, ns = ...
 local X = ns:NewModule("ExportBox")
 local Copy, E, W, Theme = ns.CopyBox, ns.Export, ns.Widgets, ns.Theme
@@ -27,7 +27,7 @@ local function create()
     box:SetScript("OnHide", function(self) -- also when Escape hides it without the focus
         self:Hide() -- with the whole interface hidden, it would come back empty
         self.edit:ClearFocus()
-        X.data, X.parts, self.text = nil, nil, ""
+        X.spec, X.parts, self.text = nil, nil, ""
         self.edit:SetText("")
     end)
 
@@ -120,10 +120,19 @@ local function heldAll(box)
     return #(box.edit:GetText() or "") >= #box.text
 end
 
+-- What History shows now, so that the scope, counts, parts and totals of a text belong together. Once
+-- History is closed, what it showed last.
+local function currentSpec(self)
+    local H = ns.History
+    if not self.spec or H.frame and H.frame:IsShown() then self.spec = E.Spec() end
+    return self.spec
+end
+
 function X:SetFormat(format)
-    if not self.data then return end
+    local box = self.box
+    if not box or not box:IsShown() then return end
     self.format = format
-    local box, out = self.box, E.Make(self.data, format)
+    local out = E.Make(E.Collect(currentSpec(self)), format)
     box.info:SetText(out.scope)
     box.note:SetText(out.note)
     if not out.lines then
@@ -151,9 +160,9 @@ function X:Open()
     if Copy.Refused("export") then return end
     local box = self.box or create()
     self.box = box
-    self.data = E.Collect(E.Spec())
+    self.spec = nil
     -- With a type or a place, the runs are what the history is about.
-    local format = self.picked == "sessions" and self.data.view.filter.kind and "runs" or self.picked
+    local format = self.picked == "sessions" and currentSpec(self).filter.kind and "runs" or self.picked
     box:Show()
     box:Raise() -- History is in the same strata
     self:SetFormat(format)

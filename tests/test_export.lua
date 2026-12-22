@@ -491,7 +491,7 @@ test("closing it lets go of the text", function()
     local box = ns.ExportBox.box
     for _, close in ipairs({ function() box.close:Click() end, function() box:Hide() end, function() box.edit:GetScript("OnEscapePressed")(box.edit) end }) do
         export(); close()
-        eq(box:IsShown(), false); eq(box.edit:HasFocus(), false); eq(box.edit:GetText(), ""); eq(ns.ExportBox.data, nil)
+        eq(box:IsShown(), false); eq(box.edit:HasFocus(), false); eq(box.edit:GetText(), ""); eq(ns.ExportBox.parts, nil)
     end
     pick(ns, "runs") -- hidden: nothing to do
     eq(box.edit:GetText(), "")
@@ -552,4 +552,121 @@ end)
 
 test("/taco help lists /taco export", function()
     boot(); SlashCmdList.TACOSESH("help"); has(printed(), "/taco export")
+end)
+
+---------------------------------------------------------------------------
+-- What changes while the box is open
+---------------------------------------------------------------------------
+test("a session that ends while the box is open counts once", function()
+    local ns = start(function(ns, t) return { session(ns, t - DAY, { xp = 100 }) } end)
+    ns.Stats.AddXP(ns.char.current.stats, "kill", 1000); Tick(60)
+    export()
+    local box = ns.ExportBox.box
+    local before = box.edit:GetText()
+    SlashCmdList.TACOSESH("new"); Tick(60)
+    eq(box.edit:GetText(), before, "the text being copied stays"); ok(box.edit._highlighted)
+    pick(ns, "text")
+    local text = ns.ExportBox.parts[1]
+    has(text, "\n3 sessions, "); has(text, "XP: 1,100 "); has(note(ns), "latest 3 of 3 sessions")
+    local _, playing = text:gsub("%(in progress%)", "")
+    eq(playing, 1)
+    pick(ns, "sessions")
+    local list = rows(ns)
+    eq(#list, 3); check(list[2], { XP = "1000", Result = "" }); check(list[3], { XP = "0", Result = "In progress" })
+end)
+
+test("a session deleted while the box is open is gone at the next pick", function()
+    local ns = start(two)
+    ns.History:Toggle(); export()
+    local box = ns.ExportBox.box
+    local before = box.edit:GetText()
+    ns.History:DeleteRecord(ns.char.sessions[1])
+    eq(box.edit:GetText(), before)
+    pick(ns, "text"); has(ns.ExportBox.parts[1], "\n2 sessions, "); has(ns.ExportBox.parts[1], "XP: 9 "); has(note(ns), "2 of 2")
+    pick(ns, "sessions"); eq(#rows(ns), 2)
+end)
+
+test("a character or filter picked while the box is open is followed at the next pick, and kept when history closes", function()
+    local ns = start(two)
+    ns.History:Toggle(); export()
+    local X, box = ns.ExportBox, ns.ExportBox.box
+    local before, info = box.edit:GetText(), box.info:GetText()
+    ns.History:SetCharacter(ALT); ns.History:SetWhat("dungeon")
+    eq(box.edit:GetText(), before); eq(box.info:GetText(), info, "the scope belongs to the text shown")
+    pick(ns, "runs")
+    eq(#rows(ns), 1); eq(rows(ns)[1]["Place or run"], "Uldaman"); has(box.info:GetText(), "Bramblewick"); has(box.info:GetText(), "All dungeons"); has(note(ns), "1 run.")
+    ns.History:Toggle()
+    pick(ns, "text"); has(X.parts[1], "All dungeons"); has(X.parts[1], "\n1 run, ")
+end)
+
+test("the arrows stay within the text they belong to", function()
+    local ns = start(large)
+    export(); pick(ns, "runs")
+    local X = ns.ExportBox
+    local parts = X.parts
+    ns.History:DeleteRecord(ns.char.sessions[200]); X.box.next:Click()
+    eq(X.parts, parts); eq(X.box.edit:GetText(), parts[2])
+end)
+
+---------------------------------------------------------------------------
+-- A match in more than one run
+---------------------------------------------------------------------------
+local function enterMatch()
+    mock.inInstance, mock.instanceType, mock.instanceName, mock.mapID = true, "pvp", "Warsong Gulch", 489
+    mock.matchState, mock.matchDuration = 3, 60
+    FireEvent("PLAYER_ENTERING_WORLD", false, false)
+end
+local function play(ns, seconds, honor)
+    Tick(seconds); mock.matchDuration = mock.matchDuration + seconds
+    ns:Fire("HONOR", honor)
+end
+local function finish()
+    mock.matchState, mock.winner = 5, 1
+    FireEvent("PVP_MATCH_COMPLETE", 1)
+end
+local function summary(ns)
+    if not (ns.History.frame and ns.History.frame:IsShown()) then ns.History:Toggle() end
+    ns.History:SetWhat("battleground"); export(); pick(ns, "text")
+    return ns.ExportBox.parts[1]
+end
+
+test("a match split by a new session is one line with all of it", function()
+    local ns = start()
+    enterMatch(); play(ns, 600, 100)
+    SlashCmdList.TACOSESH("new"); play(ns, 300, 20)
+    SlashCmdList.TACOSESH("new"); play(ns, 300, 3); finish()
+    local text = summary(ns)
+    has(text, "\n1 run, 20m played\n"); has(text, "Honor: 123 ")
+    has(text, "\n- 2023-11-14 12:00 Warsong Gulch (won), 20m: 123 honor")
+end)
+
+test("so is one split after it was over, with the next match apart", function()
+    local ns = start()
+    enterMatch(); play(ns, 600, 100); finish()
+    SlashCmdList.TACOSESH("new"); play(ns, 120, 20)
+    mock.matchState, mock.matchDuration, mock.winner = 3, 60, nil
+    FireEvent("PLAYER_ENTERING_WORLD", false, false); play(ns, 300, 7); finish()
+    local text = summary(ns)
+    has(text, "\n2 runs, 17m played\n"); has(text, "Honor: 127 ")
+    has(text, "Warsong Gulch (won), 12m: 120 honor"); has(text, "Warsong Gulch (won), 5m: 7 honor")
+end)
+
+test("and one with a manual run in the middle, which isn't part of it", function()
+    local ns = start()
+    enterMatch(); play(ns, 600, 100)
+    SlashCmdList.TACOSESH("run Herbs"); play(ns, 60, 1000)
+    SlashCmdList.TACOSESH("run stop"); FireEvent("ZONE_CHANGED_NEW_AREA"); play(ns, 300, 20); finish()
+    has(summary(ns), "Warsong Gulch (won), 15m: 120 honor")
+end)
+
+test("an unfinished match stopped by hand isn't joined to the match before it", function()
+    local ns = start(function(ns, t)
+        local at = t - DAY
+        local runs = { run(ns, "Warsong Gulch", "battleground", at, { result = "win", honor = 1 }), run(ns, "Warsong Gulch", "battleground", at + 60, { result = "split", honor = 2 }),
+            run(ns, "Warsong Gulch", "battleground", at + 120, { result = "loss", honor = 4 }) }
+        runs[2].partial, runs[3].partial = true, true
+        return { session(ns, at, { runs = runs }) }
+    end)
+    local text = summary(ns)
+    has(text, "(won), 1h 0m: 3 honor"); has(text, "(lost), 30m: 4 honor")
 end)

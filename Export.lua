@@ -78,7 +78,8 @@ local function minutes(v) return v and tenths(v / 60) or "" end
 local function gold(v) return v and coins(v / 10000) or "" end
 
 ---------------------------------------------------------------------------
--- Rows. x = { entry, or `archive` for one archived day; name, day, at, played, away, active }
+-- Rows. x = { entry, or `archive` for one archived day; name, day, at, played, away, active }, and in
+-- the summary `others`, the rows with the other parts of a split match.
 ---------------------------------------------------------------------------
 local split = {} -- by path: its parts
 local function partsOf(path)
@@ -105,6 +106,16 @@ local function sum(x, ...)
         local n = count(x, (select(i, ...)))
         if not n then return nil end
         total = total + n
+    end
+    return total
+end
+
+-- The same with the other parts of a split match; nil when one of them doesn't know it.
+local function withParts(x, of)
+    local total = of(x)
+    for _, other in ipairs(x.others or {}) do
+        local n = of(other)
+        total = total and n and total + n
     end
     return total
 end
@@ -157,9 +168,10 @@ end
 local function resultOf(x)
     local e = x.entry
     if not e then return nil end
+    local match = e.kind == "run" and e.record.kind == "battleground"
+    if match and RESULTS[e.record.result] then return RESULTS[e.record.result] end -- also while still inside
     if isLive(e) then return "In progress" end
-    if e.kind ~= "run" then return nil end
-    if e.record.kind == "battleground" then return RESULTS[e.record.result] end
+    if match or e.kind ~= "run" then return nil end
     local done, finished = pcall(D.Finished, e)
     return done and finished and "Full clear" or nil
 end
@@ -374,20 +386,50 @@ end
 local function itemLine(x, all)
     local e, parts = x.entry, {}
     local function add(n, text) if n and n ~= 0 then parts[#parts + 1] = text(n) end end
-    add(xp(x), function(n) return Format.Number(n) .. " XP" end)
-    add(earned(x), function(n) return Format.Money(n) end)
-    add(honor(x), function(n) return Format.Number(n) .. " honor" end)
-    add(count(x, "kills"), function(n) return plural(n, "kill") end)
-    add(count(x, "deaths"), Format.Deaths)
+    local function sumOf(of) return withParts(x, of) end
+    add(sumOf(xp), function(n) return Format.Number(n) .. " XP" end)
+    add(sumOf(earned), function(n) return Format.Money(n) end)
+    add(sumOf(honor), function(n) return Format.Number(n) .. " honor" end)
+    add(sumOf(counter("kills")), function(n) return plural(n, "kill") end)
+    add(sumOf(counter("deaths")), Format.Deaths)
     local result = resultOf(x)
-    return "- " .. (clock(e.record.start) or x.day ~= T.NO_DAY and x.day or "No date") .. " " .. (all and E.Clean(x.name) .. ", " or "")
-        .. E.Clean(titleOf(e)) .. (result and " (" .. result:lower() .. ")" or "") .. (x.played and ", " .. Format.Duration(x.played) or "")
+    local played = sumOf(function(part) return part.played end)
+    local first = x.others and x.others[1] -- a match began with its first part
+    if not first or first.at > x.at then first = x end
+    return "- " .. (clock(first.entry.record.start) or x.day ~= T.NO_DAY and x.day or "No date") .. " " .. (all and E.Clean(x.name) .. ", " or "")
+        .. E.Clean(titleOf(e)) .. (result and " (" .. result:lower() .. ")" or "") .. (played and ", " .. Format.Duration(played) or "")
         .. (#parts > 0 and ": " .. table.concat(parts, ", ") or "")
+end
+
+-- Gives the run a split match counts for the match's other parts, as `others`. A part made by a new
+-- session or run is `partial`; it goes on with the match of the character's battleground run before it.
+-- The run that counts comes last, or when the match was already over at the split, first.
+local function joinMatches(rows)
+    local open = {} -- by character: { parts, owner } of the last match
+    for _, x in ipairs(rows) do
+        local r = x.entry and x.entry.kind == "run" and x.entry.record
+        if r and r.kind == "battleground" then
+            local match, counts = open[x.entry.char], countsAsRun(r)
+            local goesOn = r.partial and match and not (counts and match.owner)
+                and D.SamePlace(D.Place(match.last.entry.record), D.Place(r))
+            if not goesOn then
+                match = { parts = {} }
+                open[x.entry.char] = match
+            end
+            match.last = x
+            if counts then
+                match.owner, x.others = x, match.parts
+            else
+                match.parts[#match.parts + 1] = x
+            end
+        end
+    end
 end
 
 -- The newest sessions, or with a type or place the newest runs; those without a date last.
 local function latest(s)
     local rows = rowsOf(s, s.view.filter.kind and "runs" or "sessions")
+    joinMatches(rows)
     local list, undated = {}, {}
     for i = #rows, 1, -1 do
         local x = rows[i]
