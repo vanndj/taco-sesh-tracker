@@ -115,6 +115,8 @@ local function makeHeader(self, content)
         function(key) ns.History:SetPerHour(key == "hour") end)
     self.scope, x = segments(f, x - 6, 98, { { key = "sessions", text = "Sessions", width = 66 }, { key = "runs", text = "Runs", width = 48 } },
         function(key) ns.History:SetScope(key) end)
+    self.export, x = segments(f, x - 6, 98, { { key = "open", text = "Export", width = 54 } }, function() ns.ExportBox:Open() end)
+    W.Tooltip(self.export.open, function() return { "Export", "Copy what the history shows, as a table for a spreadsheet or as text." } end)
     self.filter, self.filterLeft = segments(f, x - 6, 98, { { key = "open", text = "Filter", width = 54 } }, function() ns.History:OpenFilter() end)
     W.Tooltip(self.filter.open, function() return { "Filter", "Pick the days, a type of run or a place, and see the totals." } end)
     self.headRight = x
@@ -200,22 +202,22 @@ local function drawHeader(self, total, earned)
     local q = self.q
     local x = LEFT + W.Fit(self.heading, q.session and "This session's runs" or (self.all and "All characters' " or "Your ") .. (q.scope == "runs" and "runs" or "sessions"), 150) + 6
     W.Place(self.heading, LEFT, 101)
+    local right = self.open and self.headRight or self.filterLeft
+    local parts = D.Parts(nil, q.tab)
     local note = D.EarnedNote(q, total, earned)
     self.note:SetShown(note ~= nil)
     if note then
         W.Place(self.note, x, 101)
-        x = x + W.Fit(self.note, note, 180) + 8
+        x = x + W.Fit(self.note, note, math.max(40, math.min(180, right - x - (#parts > 1 and 170 or 8)))) + 8
     end
     self.faction:SetShown(q.tab == "rep" and #self.factions > 0)
     if self.faction:IsShown() then
         local name = ""
         for _, faction in ipairs(self.factions) do if faction.id == q.faction then name = faction.name end end
-        local right = self.open and self.headRight or self.filterLeft
         local width = W.Fit(self.faction.label, name, math.max(40, math.min(170, right - x - 36)))
         W.Place(self.faction, x, 97, width + 30, 22)
         W.Face(self.faction, "controls.artDropdown", { self.faction.triangle })
     end
-    local parts = D.Parts(nil, q.tab)
     for i, key in ipairs(self.legend) do
         local part = #parts > 1 and parts[i]
         key:SetShown(part ~= nil and part ~= false)
@@ -229,6 +231,7 @@ local function drawHeader(self, total, earned)
     setActive(self.mode, q.perHour and "hour" or "total")
     self.filter.open:SetShown(not self.open)
     setActive(self.filter, nil)
+    setActive(self.export, nil)
 end
 
 -- Draws one bar. `unit` is its height per amount, `zero` the zero line's height in the plot.

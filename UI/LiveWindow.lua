@@ -858,8 +858,9 @@ local function recentNames()
     return names
 end
 
--- The frame, title and text field of a small box drawn like the live window. Also the report box.
-function LW.NewBox(name, parent, title)
+-- The frame, title and text field of a small box drawn like the live window. Also the report and
+-- export boxes. With a `height` the field holds many lines and scrolls; `box.field` is what to place.
+function LW.NewBox(name, parent, title, height)
     local box = CreateFrame("Frame", name, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     box:Hide()
     box:SetFrameStrata("DIALOG")
@@ -875,13 +876,27 @@ function LW.NewBox(name, parent, title)
     local _, size = box.header:GetFont()
     box.headerBase = size or 10
 
-    local edit = CreateFrame("EditBox", nil, box)
+    local field = height and CreateFrame("ScrollFrame", nil, box)
+    local edit = CreateFrame("EditBox", nil, field or box)
     setEditFont(edit) -- the client refuses text in an edit box that has no font
     edit:SetHeight(FIELD)
     edit:SetAutoFocus(false)
-    edit:SetTextInsets(5, 5, 0, 0)
-    ns.Widgets.Box(edit, "card.fill", "card.border")
-    box.edit = edit
+    edit:SetTextInsets(5, 5, height and 4 or 0, height and 4 or 0)
+    if field then
+        edit:SetMultiLine(true)
+        edit:SetMaxLetters(0) -- no limit
+        edit:SetMaxBytes(0)
+        field:SetScrollChild(edit)
+        field:EnableMouse(true) -- below a short text
+        field:SetScript("OnMouseUp", function() edit:SetFocus() end)
+        field:EnableMouseWheel(true)
+        field:SetScript("OnMouseWheel", function(self, delta)
+            local at = (self:GetVerticalScroll() or 0) - delta * 40
+            self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScrollRange() or 0, at)))
+        end)
+    end
+    ns.Widgets.Box(field or edit, "card.fill", "card.border")
+    box.edit, box.field, box.fieldHeight = edit, field or edit, height or FIELD
 
     box:SetScript("OnHide", function() edit:ClearFocus() end)
     if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Escape without focus
@@ -889,8 +904,9 @@ function LW.NewBox(name, parent, title)
 end
 
 -- Places the title and the field by the theme's art, as ApplyArt does the window. Returns the
--- side inset, the y under the field and the art.
-function LW.LayoutBoxTop(box)
+-- side inset, the y under the field and the art. `between(side, y)` places what goes between the two
+-- and returns the y under it.
+function LW.LayoutBoxTop(box, between)
     local art = Theme:ArtSpec("frame.liveArt")
     local title = art and type(art.title) == "table" and art.title or {}
     local side = art and number(art.side, PAD) or PAD
@@ -902,11 +918,13 @@ function LW.LayoutBoxTop(box)
     -- A title the art places by itself needs no row of its own.
     y = y - (Theme.POINTS[title.point] and 0 or ROW) - (art and number(art.gap, 0) or 0) - 2
 
-    box.edit:ClearAllPoints()
-    box.edit:SetPoint("TOPLEFT", side, y)
-    box.edit:SetPoint("TOPRIGHT", -side, y)
+    if between then y = between(side, y) end
+    box.field:ClearAllPoints()
+    box.field:SetPoint("TOPLEFT", side, y)
+    box.field:SetPoint("TOPRIGHT", -side, y)
+    box.field:SetHeight(box.fieldHeight)
     setEditFont(box.edit)
-    return side, y - FIELD, art
+    return side, y - box.fieldHeight, art
 end
 
 function LW:CreateNameBox()

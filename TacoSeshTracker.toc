@@ -34,6 +34,7 @@ UI\LiveWindow.lua
 HistoryData.lua
 Totals.lua
 HistoryFilter.lua
+Export.lua
 UI\Widgets.lua
 UI\BossList.lua
 UI\LiveTooltip.lua
@@ -42,4 +43,6 @@ UI\HistoryDetails.lua
 UI\HistoryBar.lua
 UI\History.lua
 UI\MinimapButton.lua
+UI\CopyBox.lua
 UI\ReportBox.lua
+UI\ExportBox.lua

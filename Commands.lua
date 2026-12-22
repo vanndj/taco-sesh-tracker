@@ -66,6 +66,7 @@ local HELP = {
     "/taco minimap - show or hide the minimap button",
     "/taco settings - open the settings page",
     "/taco share [say|party|raid|instance|guild|whisper <name>] - post the current session to chat",
+    "/taco export - copy your history as a table or text",
     "/taco bug - report a problem",
 }
 
@@ -82,6 +83,7 @@ ns.slash.minimap = function() toggle("MinimapButton") end
 ns.slash.help = function() ns.PrintHelp() end
 ns.slash.settings = function() ns.Options:Open() end
 ns.slash.options = ns.slash.settings -- released in 0.19.0, kept unlisted
+ns.slash.export = function() ns.ExportBox:Open() end
 ns.slash.bug = function() ns.ReportBox:Open() end
 
 ns.slash.run = function(rest)
