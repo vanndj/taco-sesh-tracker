@@ -1,0 +1,45 @@
+## Interface: 16001
+## Title: Taco Sesh Tracker
+## Notes: Tracks play sessions and dungeon, raid and battleground runs: XP, gold, honor, reputation, kills, loot and jumps.
+## Author: vanndj
+## Version: 0.21.0
+## SavedVariables: TacoSeshDB
+## OptionalDeps: Auctionator
+## IconTexture: Interface\Icons\INV_Misc_Food_15
+## AddonCompartmentFunc: TacoSesh_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: TacoSesh_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: TacoSesh_OnAddonCompartmentLeave
+## X-License: MIT
+
+Core.lua
+Characters.lua
+Themes.lua
+ThemeManager.lua
+Options.lua
+Format.lua
+Stats.lua
+Auction.lua
+Session.lua
+Jumps.lua
+Attribution.lua
+Kills.lua
+Deaths.lua
+Loot.lua
+Honor.lua
+Reputation.lua
+BossData.lua
+Bosses.lua
+Commands.lua
+UI\LiveWindow.lua
+HistoryData.lua
+Totals.lua
+HistoryFilter.lua
+UI\Widgets.lua
+UI\BossList.lua
+UI\LiveTooltip.lua
+UI\HistoryChart.lua
+UI\HistoryDetails.lua
+UI\HistoryBar.lua
+UI\History.lua
+UI\MinimapButton.lua
+UI\ReportBox.lua

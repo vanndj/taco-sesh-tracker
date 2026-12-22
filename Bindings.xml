@@ -1,0 +1,12 @@
+<!-- The client loads this by its name; it has no line in the .toc. The names are set in Options.lua. -->
+<Bindings>
+	<Binding name="TACOSESH_HISTORY" category="BINDING_HEADER_TACOSESH">
+		TacoSesh_Binding("history")
+	</Binding>
+	<Binding name="TACOSESH_LIVE" category="BINDING_HEADER_TACOSESH">
+		TacoSesh_Binding("live")
+	</Binding>
+	<Binding name="TACOSESH_NEWSESSION" category="BINDING_HEADER_TACOSESH">
+		TacoSesh_Binding("new")
+	</Binding>
+</Bindings>

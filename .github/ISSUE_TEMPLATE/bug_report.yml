@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in Taco Sesh Tracker is broken or wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please leave out account names and anything else personal, including in pasted errors and screenshots.
+  - type: input
+    id: version
+    attributes:
+      label: Addon version
+      description: Filled in for you by the link from the game. Otherwise type `/taco help` to see it.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Enter a dungeon
+        2. ...
+  - type: textarea
+    id: errors
+    attributes:
+      label: Error message
+      description: To turn error messages on, type `/console scriptErrors 1`, then `/reload`. Copy the message here.
+      render: text
+  - type: input
+    id: theme
+    attributes:
+      label: Theme
+      description: Shown in the live window's right-click menu under Theme.
+  - type: textarea
+    id: addons
+    attributes:
+      label: Other addons
+      description: The addons you had turned on, especially ones that change the interface.

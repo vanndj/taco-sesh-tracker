@@ -1,0 +1,121 @@
+# Taco Sesh Tracker
+
+A play-session tracker for **World of Warcraft: Forever** (Interface 16001). It shows live XP, gold, honor and reputation rates, kill, death and loot counts and battleground results while you play, and keeps a browsable history of past sessions, dungeon runs and battlegrounds for every character.
+
+## What it tracks
+
+- **XP** by source: kills, quests, other. Time to level from your current XP rate.
+- **Gold** by source: loot, vendor, quest rewards, mail, other — minus what you spend — for a net total and gold per hour. What you pay for repairs is listed apart from other spending; repairs paid by the guild bank cost you nothing and don't count.
+- **Farm value**: looted coin, quest gold and looted items at vendor price, in total and per hour. An item counts once, when you loot it, so gold from selling it is left out. Items you buy, get by mail or receive from a quest don't count. Farm value is never added to gold earned or net.
+- **Farm value (auction)**, with [Auctionator](https://www.curseforge.com/wow/addons/auctionator) installed: the same, with looted items at Auctionator's last scanned prices instead. An item with no scanned price, or one that can't be auctioned (bind on pickup, quest and account-bound items), counts at vendor price. Each item is priced once, when you loot it, so a later scan doesn't change it. It is an estimate, before the auction house cut, and is never added to gold earned, net or farm value. Its line sits under Farm value in the tooltip and in history. Sessions and runs that started without Auctionator don't have it. One that started with it keeps counting if you turn Auctionator off, at vendor price. To hide the line, turn off **Show auction value** in the settings.
+- **Battleground results**: won, lost or a draw for each match, your win rate in each battleground, and the honor a win and a loss pay on average. A match you leave early counts as neither won nor lost.
+- **Deaths**, per session and per run.
+- **Honor** gained and honor per hour, honorable kills, your own killing blows on enemy players (KB), and the time left until your honor is full. Spending honor never lowers the total, and honor lost because you were already full doesn't count. PvP Rank Points show in the tooltip and history.
+- **Reputation** gained or lost with each faction, per hour, and the time to the next standing. Factions under a collapsed header count too. Amounts are never added up across factions, because one turn-in can pay several.
+- **Kills** of mobs by you, your group and your pets (from the `PARTY_KILL` event; the combat log is off-limits to addons on the Forever client). A kill only counts when one of you lands the killing blow. The client hides who killed what in battlegrounds, so mob kills there may not count.
+- **Loot**: item count, plus a list of notable items (uncommon/green and better).
+- **Jumps** from the ground, per session and per run, with your best streak (jumps less than 1.5 seconds apart) and a lifetime total and best streak for each character. Pressing jump while falling, swimming, flying, on a taxi or in a vehicle doesn't count.
+- **Time** played. Time spent logged out never counts. While the game marks you as away (AFK), the time still counts as played but is left out of every rate per hour, the time to level and the comparison with your usual; what you earn meanwhile counts. The live window, the tooltips and the history show the time away beside the time played, once it is a minute or more. Sessions from before this was recorded show none.
+
+## Sessions
+
+A session starts automatically when you log in. If you log back in within **30 minutes** of logging out (or `/reload`), the same session continues. After a longer break, the old session is closed at the time you logged out and a new one starts. `/taco new` starts a fresh session any time; inside a dungeon, raid or battleground it also starts a fresh run there, and bosses already killed stay marked. Up to 200 past sessions are kept per character. When an older one drops off the list, its totals are kept per day, and its runs still count in the run counts, best times and win rates. A session you delete is not kept.
+
+Every character has its own sessions, also when two share a first name. A new character made under the name of a deleted one starts with none.
+
+## Runs
+
+- **Dungeons and raids** start a named run automatically when you zone in. If you leave (corpse run, repair trip) and come back within **10 minutes**, the run continues and that time counts toward it. If you don't come back, the run ends at the moment you left.
+- **A reset dungeon or raid is a new run**, even inside those 10 minutes. The old run ends at the moment you left, and both can count as full clears. The addon knows of a reset from the game's "... has been reset." message, or, if you didn't get that message (someone else in your group reset it), from a boss dying a second time after you came back. The new run then takes everything since you came back in. If you had also been outside earlier, after that boss first died, the reset may have been then, so neither run counts toward clear times. A death and a run back to the same instance continues the run.
+- **Battlegrounds** start a run for each match. The run ends when you leave, and honor or reputation that arrives in the next 5 seconds still goes to it. After a `/reload` or a disconnect of up to 10 minutes, the run continues if you're back in the same match. Arenas don't start runs.
+- **Manual runs** cover anything else, like a herb farm: `/taco run Mageroyal farm`, then `/taco run stop`. **Start manual run** in the live window's right-click menu opens a small box under the window for the name (Enter starts, Escape cancels); your last three manual run names are listed below it, and clicking one starts it.
+
+### Bosses
+
+Inside a dungeon or raid, the live window lists its bosses under the run's name:
+
+- A **red dot** is a boss you haven't seen die yet. A **green check** is a dead one, with how far into the run it died. A boss the game reports as already dead when you arrive has no time.
+- A **silver star** and a "Rare" tag mark bosses that aren't always there. They don't count toward the total.
+- The count next to the name (`4/8`) turns green when every boss is dead. Click the name to fold the list away and keep only the count.
+- To keep the list short, each wing shows only its live bosses as rows. Dead bosses fold into one **"✓ 3 killed"** line and live rares into one **"★ 7 rares"** line. Click either line to open it to the full rows (dead ones keep their kill times), and again to close it. The choice applies to every wing and is remembered.
+- Places with several wings (Scarlet Monastery, Stratholme, Blackrock Spire, Dire Maul) show only your wing as soon as the addon can tell which one it is. In Dire Maul that takes a boss kill.
+- Summoned and quest bosses appear once they die. The list starts over when the instance is reset, along with the run (see above).
+
+A rare is spotted by its XP message, by targeting or pointing at its body, or by looting it. At max level there is no XP message, so one you never target or loot may stay on the list as alive.
+
+The list belongs to the run. Bosses that died before you joined a normal dungeon, while you were a ghost outside, or before the run started over (`/taco new`, or more than 10 minutes outside) show as alive. Outside English clients, a wing may only be known after a boss kill.
+
+## Windows
+
+- **Live window** — small and movable. One big number leads: XP per hour while leveling (with an XP bar and time to level), gold per hour at max level, and honor per hour in a battleground (with a bar to the honor cap). Once a battleground has paid you reputation, honor and reputation per hour lead side by side, each with its own bar. Honor, your most-changed reputation and gold follow underneath once you've earned any, then kills, deaths (once you have died) and loot. A badge shows the active run and, in a dungeon or raid, its bosses, or whether you won or lost once a battleground is over. While you play battlegrounds the bottom row also counts the matches won and lost. Click to open history, right-click for a menu (with **Settings** near the bottom), hover for the tooltip.
+  - **Size grip** — hover the window to see a grip in its bottom-right corner, and drag it right or left to make the window larger or smaller (60% to 150%). The top-left corner stays put unless the window would go off the screen. **Reset size** in the right-click menu goes back to normal. The grip hides while the position is locked.
+  - **Compact view** — the small arrow left of the session time (shown on hover), or **Compact view** in the right-click menu, shrinks the window to two lines: the header, then the run's name, boss count and time with the big number's rate per hour beside it, or just the rate outside a run. Click the arrow again, or **Full view**, to get everything back.
+  - **New session** in the right-click menu, just under the manual run item, ends the current session and starts a new one, the same as `/taco new`.
+  - **Big number** in the right-click menu keeps one stat in front: XP, gold, honor, reputation or farm value. A pin icon shows while it does. A stat with nothing to show (XP at max level, honor or reputation while this session has none, farm value in a session from before 0.17.0) is greyed out. If the pinned one has nothing to show, the window goes back to **Automatic** until it does.
+  - **Theme** in the right-click menu picks the look of the live window, its tooltip and the history window. Each character keeps its own choice. **Default** is the original green board; **Forever** is warm near-black with a bronze frame and gold titles. **Blizzard** puts both windows in the game's own bronze metal frame, with its tabs, dropdowns and red buttons, and bright gold titles. **Classic** is the vanilla look: both windows in the grey dialog border with a title plate on top, character-window tabs, red panel buttons, gold labels and the game's own fonts, even if another addon swaps them. In both, the live window's collapse arrow becomes a plus and minus button that is always visible, and the windows are slightly larger. **Alliance** is deep navy with a silver rim, gold titles and a bright blue accent. **Horde** is red-tinted near-black with a crimson rim, bone-white titles and an ember accent. **Classes**, inside the Theme menu, holds one theme for each class (Druid to Warrior), tinted and accented in the game's own class color.
+- **Tooltip** — hover the live window for one card per stat you've earned this session (experience, honor, reputation, gold earned, jumps): the total, the rate per hour and how it compares with your usual, the time to your next level, honor cap or standing, and where it came from. The jumps card adds your best streak this session and your lifetime total and best streak.
+- **History** — a dashboard of one character's sessions, or of all your characters'. It opens on your newest session.
+  - **Session picker** at the top: **Older** and **Newer** go one session at a time, and the menu between them lists every session, including those with none of the stat on display.
+  - **Tabs** for experience, honor, gold earned, reputation, loot and jumps show the selected session's own numbers. Click one to switch the chart and the breakdown to it.
+  - **Chart** — one bar for each session that earned that stat, stacked by source for XP and gold. Click a bar to open it, and scroll for older ones. Switch between sessions and runs, and between per hour and total. The dashed line is your usual: the average of the ones that earned the stat, where longer ones count for more. For a run it covers only runs of the same place: the same dungeon (and wing), raid or battleground, or manual runs of the same name. Anything under 10 minutes, time away left out, is faded and doesn't set the scale or take a rank.
+  - **Details** — how the session or run compares with your usual, where the numbers came from, and the runs in the session. A run has a second page, **This run**: how often you have run that place, your best and average time (wins, losses and match lengths for a battleground), and when each boss died. Only full clears count toward the times: every boss that is always there died during the run (a few often skipped ones aside), none was dead before and the instance wasn't reset; a battleground needs a result for a match you were in from the start. Manual runs have no times. Click a run to open it; the chart then shows just this session's runs, and **Runs** above it goes back to all of them. Hover over a notable item for its tooltip, or shift-click to link it.
+  - **Filter**, over the chart, opens a strip with two menus: the days (today, 7 days, 30 days or all time) and what you did (everything, all dungeons, raids, battlegrounds or manual runs, or one place you have been to). Next to them are the totals of what fits: the stat on display with its rate per hour, the time played and the number of sessions or runs. **Totals**, over the breakdown, lists the rest. **Clear filter** goes back to everything, and so does closing the window. A session counts on the day it started, even past midnight. With a type or a place, the totals are those of its runs. Your usual and best times always go by the character's whole history.
+  - **All characters**, first in the character menu once you have more than one, puts everyone's sessions in one chart and adds up their totals. Each session says whose it is and is compared with its own character's usual. Reputation stays separate for each faction. Mail between your own characters can't be told from other mail, so it is a figure of its own.
+  - Of sessions beyond the last 200 only totals per day are kept: they count in the totals but have no bars. Their runs are only counted, without dates or amounts. A figure that older sessions didn't record says in how many it was.
+  - **Gold earned** is looted, vendor and quest gold. Mail, repairs and other spending are listed separately and count in the net. Farm value and Farm value (auction) have their own sections.
+  - Sessions from before 0.17.0 have no deaths, results or farm value, and say so instead of showing zero. Their spending stays one number, repairs included. With Auctionator installed, sessions without an auction value say that too.
+  - **Delete session** removes a closed session (the current one can't be deleted). **Share to chat** posts a one-line summary. The button at the top right (top left in the themes with a title plate) picks another character, or all of them.
+  - **Names** are shown in full, first name and surname. A character you haven't logged in to since surnames were added shows with its first name only. When two have the same name, their class or level is added. A name that doesn't fit is cut short; hover over it for all of it.
+- **Minimap button** — click for history, right-click for the live window, drag to move.
+- **Addon menu** (by the minimap) — Taco Sesh Tracker's entry there opens history on a left-click and the settings page on a right-click.
+
+## Settings
+
+The page is under **Options > AddOns > Taco Sesh Tracker**; `/taco settings` opens it too. It has: show the live window, lock its position, compact view, window size (60% to 150%), Big number, show the minimap button, the lowest quality listed in notable loot, whether to show Farm value (auction), and the theme. The theme is saved for each character; everything else is shared by all of them. The page, the right-click menu and the slash commands change the same settings. The game doesn't let an addon open the page during a fight, so asked for then it opens when the fight ends.
+
+## Key bindings
+
+Under **Options > Keybindings > Taco Sesh Tracker**: open or close History, show or hide the live window, start a new session. No keys are set to begin with.
+
+The first time it is installed, the addon says in chat how to use the live window.
+
+## Slash commands
+
+`/sesh` works the same as `/taco`, unless another addon already uses it.
+
+| Command | What it does |
+| --- | --- |
+| `/taco` | Show or hide history |
+| `/taco live` | Show or hide the live window |
+| `/taco run <name>` | Start a manual run |
+| `/taco run stop` | Stop the active run |
+| `/taco new` | End the current session and start a new one (also **New session** in the right-click menu) |
+| `/taco minimap` | Show or hide the minimap button |
+| `/taco settings` | Open the settings page |
+| `/taco share [channel]` | Post the current session summary (`say`, `party`, `raid`, `instance`, `guild`, `whisper <name>`; default: the instance group, then raid or party, then say) |
+| `/taco bug` | Show the link for reporting a problem |
+
+## Install
+
+Install **Taco Sesh Tracker** with the CurseForge app, or unzip the download into `World of Warcraft\_forever_\Interface\AddOns\`. The folder must be named `TacoSeshTracker`. Restart the game if it was running.
+
+## Bugs and requests
+
+Open an issue on [GitHub](https://github.com/vanndj/taco-sesh-tracker/issues/new/choose) (you need a free GitHub account), or leave a comment on the Taco Sesh Tracker page on CurseForge.
+
+From the game, type `/taco bug` or use **Report a problem** on the settings page: a box shows the link to the bug form with your addon version filled in. Press Ctrl+C, then paste it into your browser. The link holds nothing else about you. The box doesn't open during a fight, and closes if one starts.
+
+For a bug, say what you were doing and paste any error message. `/console scriptErrors 1`, then `/reload`, turns error messages on. Issues are public, so leave out account names.
+
+## Running the tests
+
+The tests run the addon under Lua 5.1 with a mock WoW API.
+
+```
+pip install lupa
+python tests/run.py
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).

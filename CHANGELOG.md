@@ -1,0 +1,87 @@
+# Changelog
+
+## 0.21.0 - 2026-12-22
+
+### Added
+- **Report a problem** on the settings page, or `/taco bug`: a box with the link to the bug form on GitHub, your addon version filled in, ready to copy.
+
+### Changed
+- The chat command for the settings page is now `/taco settings`, matching **Settings** in the right-click menu. `/taco options` still works.
+- **Full names.** Characters show with first name and surname everywhere in history. A character you haven't logged in to since this update shows with its first name only. Two characters with the same name also show their class or level.
+
+### Fixed
+- Two characters with the same first name could end up in the same saved sessions. Each character now has its own. Sessions that were already mixed can't be separated: they stay with the character that logged in last.
+- A character that was listed twice, once with a realm name behind it, becomes one again the next time you log in to it, with all its sessions. This only happens when name and class are the same and one entry follows on from the other in time and level.
+
+## 0.20.0 - 2026-12-21
+
+### Added
+- **Filter in history.** **Filter** over the chart picks the days (today, 7 days, 30 days or all time) and a type of run or one place, and shows the totals of what fits: amount, rate per hour, time played and more on the new **Totals** page. Archived sessions count in the totals.
+- **All characters** in history's character menu: everyone's sessions in one chart, with their totals. Each session says whose it is and is compared with its own character's usual.
+
+### Changed
+- An open history window takes much less work to keep up to date.
+
+### Fixed
+- Damaged saved data could cause errors in history: a session with an impossible start time is now dated by when it ended, or shows "No date" without a usable end either, and another character's unreadable session list no longer stops a delete.
+
+## 0.19.0 - 2026-12-21
+
+### Changed
+- **A reset dungeon or raid starts a new run**, even if you go back in within 10 minutes. The old run ends at the moment you left, so clearing, resetting and clearing again now gives two runs, each with its own clear time.
+
+### Added
+- **Settings page** under Options > AddOns > Taco Sesh Tracker, also opened by `/taco options` or **Settings** in the live window's right-click menu. It adds a choice for the lowest quality listed in notable loot.
+- **Key bindings** to open History, show or hide the live window and start a new session. No keys are set to begin with.
+- **Addon menu entry** by the minimap: left-click for history, right-click for settings.
+- A new player is told once, in chat, how to use the live window.
+- **Totals are kept after 200 sessions.** When an older session drops off the list, its totals are kept per day, and its runs still count in the run counts, best times and win rates. The older session itself, its notable loot and its boss kills are not kept.
+- **Farm value (auction)**, with Auctionator installed: farm value with looted items at Auctionator's last scanned prices, shown under Farm value in the tooltip and history. An estimate, before the auction house cut. **Show auction value** on the settings page hides the line.
+
+### Fixed
+- Damaged saved data in the running session could stop the addon from starting at every login. Unreadable runs, run names and times are now dropped or replaced.
+
+## 0.18.0 - 2026-12-21
+
+### Added
+- **Compare a run with the same place.** A run is now compared only with your runs of the same dungeon (and wing), raid or battleground, or manual runs of the same name.
+- **This run page** in history: how often you have run that place, your best and average time (wins, losses and match lengths for battlegrounds), and when each boss died. Only full clears and matches you were in from the start count toward times.
+- **Name box for manual runs.** **Start manual run** in the live window's right-click menu opens a small box for the name, with your last three manual run names to click.
+- **Away time.** While you are marked as away (AFK), the time still counts as played but is left out of every rate per hour, the time to level and the comparison with your usual. The time away is shown beside the time played once it is a minute or more. Older sessions show none.
+- `/taco share instance` posts to instance chat, and sharing with no channel now picks the instance group first.
+
+### Changed
+- Hiding the live window now tells you how to bring it back.
+- `/sesh` still works like `/taco`, but is left alone if another addon already uses it.
+
+## 0.17.0 - 2026-12-18
+
+### Added
+- **Battleground results:** won, lost or draw for each match, your win rate in each battleground, and the average honor for a win and for a loss.
+- **Deaths**, per session and per run.
+- **Repair costs**, listed apart from your other spending. Repairs paid by the guild bank cost you nothing and are not counted.
+- **Farm value:** looted coin, quest gold and looted items at vendor price, in total and per hour. It is kept apart from real gold. You can also make it the big number in the live window.
+
+Sessions from before 0.17.0 have no deaths, battleground results or farm value, and say so instead of showing zero.
+
+## Earlier versions
+
+### 0.15 and 0.16
+- The Blizzard and Classic themes use the game's own frames, tabs and buttons.
+
+### 0.9 to 0.14
+- Themes for the live window, tooltip and history window: Default, Forever, Blizzard, Classic, Alliance, Horde and one for each class.
+- **New session** in the live window's right-click menu.
+
+### 0.7 and 0.8
+- Resize the live window by its corner, or shrink it to a two-line compact view.
+- A shorter boss list that folds away killed bosses and rares.
+- Jump counting, with streaks and a lifetime total.
+
+### 0.3 to 0.6
+- History rebuilt as a dashboard with tabs, a chart and a session picker.
+- Hover panel with one card per stat.
+- Boss list with kill times in dungeons and raids.
+
+### 0.1 and 0.2
+- First versions: sessions and runs for XP, gold, kills and loot, then honor, reputation and battleground runs, with a live window, history, a minimap button and chat sharing.
