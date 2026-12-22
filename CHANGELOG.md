@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0 - 2026-12-22
 
 ### Added
 - **Export your history.** **Export** over the chart, or `/taco export`, opens a box with what History shows, ready to copy: a table of sessions or of runs for Excel or Google Sheets, or a short text for Discord or notes.
