@@ -133,3 +133,12 @@ test("the pages fit over the middle column", function()
     end
     ok(right <= 248 + 267, "ends at " .. right)
 end)
+
+test("an auction value that only the session has makes no empty row", function()
+    local ns, H = open(function(ns)
+        local s = session(ns, time() - DAY, { [1] = "3600 0 9" }); s.stats.auctionValue, s.played = 0, 5400
+        s.runs[1] = { name = "Deadmines", kind = "dungeon", start = s.start, stop = s.stop, played = 1800, away = 0, stats = ns.Stats.New() }
+        return { s }
+    end)
+    H.pages.zones:Click(); has(page(H), "Instance runs"); hasNot(page(H), "Not recorded")
+end)

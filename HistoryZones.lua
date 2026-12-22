@@ -19,7 +19,7 @@ local ELSEWHERE = {
     { key = Z.TRAVEL, text = "Travel", tip = { "Flights, and zones crossed in under a", "minute without earning anything." } },
     { key = Z.INSTANCE, text = "Instance, no run", tip = { "Inside an instance without a dungeon, raid", "or battleground run, such as an arena." } },
     { key = Z.UNKNOWN, text = "No known zone", tip = { "At sea, or the game didn't say where." } },
-    { key = Z.REST, text = "Not recorded", tip = { "Part of the session, but not recorded", "by zone, as before this was added." } },
+    { key = Z.REST, text = "Not recorded", tip = { "Not known by zone: from before zones were", "recorded, or loot priced after its run ended." } },
 }
 
 -- The sum for a view (HistoryFilter.View): its sessions, archived ones included. Only the session being
@@ -112,7 +112,8 @@ local function list(rows, zones, tab)
     local any = false
     for _, x in ipairs(ELSEWHERE) do
         local rec = zones[x.key]
-        if rec and next(rec) then
+        -- The rest can be nothing but the time or an auction value that a run didn't record.
+        if rec and (x.key ~= Z.REST or rec.played or rec.xp or rec.kills or rec.deaths or rec.gold or rec.farm) then
             if not any then head("Elsewhere") end
             any = true
             row(x.text, rec, true, x.tip)

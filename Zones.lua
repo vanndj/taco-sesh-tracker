@@ -217,6 +217,7 @@ function Z.Close(zones, auction)
         end
     end
     for key, rec in pairs(open) do
+        rec.farmTime, rec.auctionTime = nil, nil
         if not auction then rec.auction = nil end
         out[key] = pack(rec)
         closedAs[rec] = { zones = out, key = key, auction = auction }

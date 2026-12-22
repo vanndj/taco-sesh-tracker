@@ -262,7 +262,8 @@ test("whatever happens, zones and runs add up to the session", function()
         for i = 1, 60 do
             local what = rnd(13); trail[#trail + 1] = what
             if what <= 2 then go(places[rnd(#places)])
-            elseif what == 3 then if mock.inInstance then leave() else enter("Zul'Farrak") end
+            elseif what == 3 then if mock.inInstance then leave() else enter(unpack(({ { "Zul'Farrak" }, { "Zul'Farrak" }, { "Onyxia's Lair", "raid" }, { "Warsong Gulch", "pvp" }, { "Arena", "arena" } })[rnd(5)])) end
+                mock.matchState, mock.matchDuration = rnd(5), rnd(300); FireEvent("PVP_MATCH_STATE_CHANGED")
             elseif what == 4 then FireEvent("CHAT_MSG_SYSTEM", "Zul'Farrak has been reset.")
             elseif what == 5 then mock.away = not mock.away; FireEvent("PLAYER_FLAGS_CHANGED", "player")
             elseif what == 6 then ns = relog(({ 0, 60, 900 })[rnd(3)]); quiet()
@@ -272,8 +273,9 @@ test("whatever happens, zones and runs add up to the session", function()
             elseif what == 10 then mock.now = mock.now + 3; FireEvent("PLAYER_DEAD"); FireEvent("PLAYER_ALIVE")
             elseif what == 11 then if ns.Session:ActiveRun() then ns.Session:StopRun() else ns.Session:StartRun("Herbs") end
             else ns:Fire("XP", "kill", rnd(50)); ns:Fire("GOLD", ({ "loot", "vendor", "quest", "mail", "spent" })[rnd(5)], rnd(90)) end
-            Tick(({ 1, 7, 45, 130, 400 })[rnd(5)]); ns.Session:Tick()
-            adds(ns, nil, "seed " .. seed .. " after " .. table.concat(trail, ","))
+            Tick(({ 1, 7, 45, 130, 400 })[rnd(5)])
+            local label = "seed " .. seed .. " after " .. table.concat(trail, ",")
+            adds(ns, cur(ns), label .. ", between heartbeats"); adds(ns, nil, label)
         end
         for _, s in ipairs(ns.char.sessions) do adds(ns, s, "closed, seed " .. seed) end
     end
@@ -332,7 +334,7 @@ test("the archive keeps the zones of each day", function()
     for i = 1, 4 do
         Tick(100); ns:Fire("XP", "kill", i); if i == 2 then go(WESTFALL); Tick(200); go(ELWYNN) end
         enter(); Tick(30); leave(); if i == 3 then cur(ns).zones = nil end
-        ns.Session:NewSession(); mock.clock = mock.clock + 86400; ns.Session.lastTick, ns.Session.lookedAt, cur(ns).start = mock.clock, mock.clock, mock.clock
+        ns.Session:NewSession(); mock.clock = mock.clock + 86400; ns.Session.lastTick, cur(ns).start = mock.clock, mock.clock
     end
     local sum = archived(ns); eq(sum.sessions, 2); eq(sum.zones[ELWYNN].played, 200); eq(sum.zones[ELWYNN].xp, 3); eq(sum.zones[WESTFALL].played, 200); eq(sum.zones.runs.played, 60)
     eq(sum.zones[ELWYNN].farmTime, 200); eq(sum.zones[ELWYNN].auctionTime, nil)
@@ -364,4 +366,13 @@ test("joining a split character keeps the zones of its sessions and its archive"
     end)
     eq(#ns.char.sessions, 3); eq(ns.char.sessions[1].zones[STORMWIND], "3600"); eq(ns.char.sessions[2].zones[WESTFALL], "3600 0 7"); eq(ns.char.sessions[3].zones[ELWYNN], "3600")
     eq(archived(ns).zones[DUROTAR].xp, 3)
+end)
+
+test("a run's loot priced after the run was left for good isn't recorded by zone", function()
+    local ns = start(); Tick(700); enter(); loot(); Tick(1); leave(); price(10); Tick(700)
+    eq(get(ns, "rest", "farm"), 30); eq(get(ns, "rest"), 0); eq(get(ns, "runs"), 1)
+end)
+
+test("between two heartbeats the session has all the time its zones have", function()
+    local ns = start(); Tick(119); FireEvent("PLAYER_CONTROL_LOST"); eq(cur(ns).played, 119); adds(ns, cur(ns))
 end)

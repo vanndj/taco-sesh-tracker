@@ -18,8 +18,8 @@ A play-session tracker for **World of Warcraft: Forever** (Interface 16001). It 
 - **Zones**: time played, XP, gold earned, farm value, kills and deaths in each open-world zone, to see where leveling or farming pays best.
   - Caves and buildings count for the zone they are in; a city is a zone of its own.
   - Dungeon, raid and battleground runs count for the run, not for a zone. A trip outside is the run's if you come back to it, and the zone's if you don't.
-  - Flights are listed as **Travel**, and so is a zone you cross in under a minute without earning anything. On a boat, time counts for the zone the game's map says you are in; out at sea there is none, and that goes under **No known zone**.
-  - Zones, runs and the few lines beside them always add up to the session. Honor, reputation, loot counts and jumps aren't kept by zone.
+  - Flights are listed as **Travel**, and so is a zone where you spend under a minute of a session without earning anything. On a boat, time counts for the zone the game's map says you are in; out at sea there is none, and that goes under **No known zone**.
+  - Zones, runs and the few lines beside them add up to the session. In rare cases loot from a run gets its price after you have left the run for good; it then shows under **Not recorded**. Honor, reputation, loot counts and jumps aren't kept by zone.
 - **Time** played. Time spent logged out never counts. While the game marks you as away (AFK), the time still counts as played but is left out of every rate per hour, the time to level and the comparison with your usual; what you earn meanwhile counts. The live window, the tooltips and the history show the time away beside the time played, once it is a minute or more. Sessions from before this was recorded show none.
 
 ## Sessions

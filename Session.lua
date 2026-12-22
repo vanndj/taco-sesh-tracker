@@ -163,12 +163,8 @@ function S:Tick()
     local s = self:Current()
     if not s then return end
     local now = ns.Now()
-    local elapsed = clamp(now - (self.lastTick or now))
-    self.lastTick = now
-    addTime(s, elapsed, self.away)
-    local run = self:ActiveRun()
-    if run then addTime(run, elapsed, self.away) end
     self:Look(now)
+    local run = self:ActiveRun()
     local flag = awayFlag()
     if flag ~= nil then self.away = flag end
     ns.char.lastSeen = now
@@ -176,11 +172,15 @@ function S:Tick()
     if self.CheckRunTimeout then self:CheckRunTimeout(now) end
 end
 
--- Adds the time since the last look to the zone the player was in, and looks where they are now. It
--- can come between two ticks: the zones are then up to a minute ahead of the session.
+-- Adds the time since the last look to the session, the active run and the zone the player was in, and
+-- looks where they are now. All a tick does to the played time; it can also come between two ticks.
 function S:Look(now)
-    local elapsed = clamp(now - (self.lookedAt or now))
-    self.lookedAt = now
+    local s, run = self:Current(), self:ActiveRun()
+    if not s then return end
+    local elapsed = clamp(now - (self.lastTick or now))
+    self.lastTick = now
+    addTime(s, elapsed, self.away)
+    if run then addTime(run, elapsed, self.away) end
     if elapsed > 0 then
         local zone = self:ZoneRecord()
         Zones.Add(zone, "played", elapsed)
@@ -228,7 +228,7 @@ end)
 function S:StartSession(now)
     local s = newSession(now or ns.Now())
     ns.char.current = s
-    self.lastTick, self.lookedAt = s.start, s.start
+    self.lastTick = s.start
     ns:Fire("SESSION_CHANGED", s)
     return s
 end
@@ -310,7 +310,7 @@ function S:OnLogin()
     if s ~= nil then repairSession(s) end
     if s and char.lastSeen and (now - char.lastSeen) <= S.RELOG then
         -- Continue: logged-out time is never added to played.
-        self.lastTick, self.lookedAt = now, now
+        self.lastTick = now
         s.endLevel = math.max(tonumber(s.endLevel) or 0, UnitLevel("player") or 0)
         if self.ResumeRuns then self:ResumeRuns(s, now) end
         ns:Fire("SESSION_CHANGED", s)
@@ -606,7 +606,6 @@ function S:ConfirmMatch()
     local now = ns.Now()
     local same = sameMatch(run, now)
     if same == nil then return end
-    if not same then self:Tick() end
     self.resumed = nil
     if not same then
         local since = Zones.Beyond(Zones.Of(run), Zones.Of(resumed))
@@ -716,7 +715,7 @@ local function lookAgain()
     looking = true
     C_Timer.After(S.LOOK_AGAIN, function()
         looking = false
-        if S:Current() then S:Look(ns.Now()) end
+        S:Look(ns.Now())
     end)
 end
 
@@ -730,7 +729,7 @@ ns:RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
 end)
 -- A flight takes the controls when it starts and gives them back when it lands.
 local function controls()
-    if not ns.ready or not S:Current() then return end
+    if not ns.ready then return end
     S:Look(ns.Now())
     lookAgain()
 end
