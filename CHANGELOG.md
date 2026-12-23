@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0 - 2026-12-22
 
 ### Changed
 - **Gold per hour is gold earned** (looted, vendor and quest gold) everywhere: the live window, compact view and minimap tooltip no longer take spending and mail off the rate. The net is still shown as an amount, and a shared message now calls it "net".

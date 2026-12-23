@@ -2,7 +2,7 @@
 local ADDON_NAME, ns = ...
 _G.TacoSeshTracker = ns
 
-ns.VERSION = "0.22.1"
+ns.VERSION = "0.23.0"
 ns.DB_VERSION = 2
 ns.ICON = "Interface\\Icons\\INV_Misc_Food_15"
 
