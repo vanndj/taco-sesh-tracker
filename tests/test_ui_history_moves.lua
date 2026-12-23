@@ -186,6 +186,8 @@ test("the menus of the steps pick a session or a run", function()
     local H, ns = open(); local s = ns.char.sessions
     eq(#menuOf(H.bar.steps.session.pick), 5)
     menuOf(H.bar.steps.session.pick)[3].func(); check(H, ns, "session", s[2])
+    eq(#menuOf(H.bar.steps.session), 5) -- the name opens it too
+    card(H, AV):Click(); ok(#menuOf(H.bar.steps.run) > 0); H.bar.back.session:Click()
     H.bar.back.range:Click(); eq(text(H.bar.pick.label), "Pick a session"); menuOf(H.bar.pick)[2].func(); check(H, ns, "session", s[1])
     card(H, WSG):Click(); pick(H.bar.steps.run.pick, DM); check(H, ns, "run", s[1].runs[3])
     pick(H.bar.what, "All battlegrounds"); eq(text(H.bar.pick.label), "Pick a run"); pick(H.bar.pick, WSG); check(H, ns, "run", s[1].runs[2])
@@ -260,12 +262,19 @@ test("the runs of a whole type say their day, a period without runs says so, and
 end)
 
 test("the parts in use are never hidden for a moment by the refresh: that would lose a click", function()
-    local H, ns = open(); card(H, AV):Click()
-    local hidden = 0
-    for _, b in ipairs({ H.bar.back.session, H.bar.back.range, H.bar.steps.run, H.bar.steps.run.pick, H.bar.older }) do
-        ok(b:IsVisible()); b:SetScript("OnHide", function() hidden = hidden + 1 end)
+    local H, ns = open()
+    local b, hidden = H.bar, 0
+    local function watch(list)
+        hidden = 0
+        for _, part in ipairs(list) do ok(part:IsVisible()); part:SetScript("OnHide", function() hidden = hidden + 1 end) end
+        ns.char.current.stats.honor = ns.char.current.stats.honor + 5; Tick(5); eq(hidden, 0)
+        for _, part in ipairs(list) do part:SetScript("OnHide", nil) end
     end
-    ns.char.current.stats.honor = 5; Tick(5); eq(hidden, 0)
+    watch({ b.steps.session, b.steps.session.pick, b.back.range, b.older })
+    card(H, AV):Click()
+    watch({ b.back.session, b.back.range, b.steps.run, b.steps.run.pick, b.older })
+    b.back.range:Click()
+    watch({ b.steps.range, b.pick, b.older })
 end)
 
 test("the left column ends above the button to the whole session", function()
@@ -366,4 +375,12 @@ test("long names and places leave room for the ways back in every theme", functi
         H:SetRange("month"); H:SelectEntry(H:View().byRecord[s.runs[1]]); onlyShown(H, "run")
         H:SetRange("all")
     end
+end)
+
+test("a font too wide for the ways back still tells them apart", function()
+    local H = open(); card(H, AV):Click()
+    for _, key in ipairs({ "session", "range" }) do H.bar.back[key].label:SetFont("wide.ttf", 24) end
+    H:Redraw()
+    eq(text(H.bar.back.session.label), "Session"); eq(text(H.bar.back.range.label), "All time")
+    has(hover(H.bar.back.session), "Back to session"); has(hover(H.bar.back.range), "Back to all time")
 end)

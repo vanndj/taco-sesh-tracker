@@ -114,7 +114,7 @@ end
 test("without a filter there is no button to clear one", function()
     local ns = boot(); local H = open(ns, { session(ns, time() - DAY, { honor = 50 }) })
     eq(text(H.bar.range.label), "All time"); eq(text(H.bar.what.label), "Everything"); eq(H.bar.clear:IsVisible(), false)
-    H.bar.steps.range:Click(); eq(H.bar.clear:IsVisible(), false) -- showing all of it is no filter
+    H.bar.back.range:Click(); eq(H.sub.kind, "range"); eq(H.bar.clear:IsVisible(), false) -- showing all of it is no filter
     pick(H.bar.range, "7 days")
     eq(H.bar.clear:IsVisible(), true); eq(text(H.bar.clear.label), "Clear filter"); eq(text(H.bar.range.label), "7 days")
     H.bar.clear:Click()

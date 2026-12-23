@@ -612,7 +612,7 @@ local function drawFooter(e)
     end
     H.shareButton:SetShown(e ~= nil)
     W.DrawAction(H.shareButton)
-    -- Without an activity the line has a step for it.
+    -- Without an activity the line has a way back to it.
     H.sessionButton:SetShown(e ~= nil and e.kind == "run" and H.filter.kind ~= nil)
     W.DrawAction(H.sessionButton)
 end

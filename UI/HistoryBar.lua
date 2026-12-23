@@ -319,12 +319,15 @@ local function drawShown(b, room, text, owner)
     return stop
 end
 
--- Puts a way back so that it ends at `stop`, and returns where it starts.
-local function drawBack(b, stop, text)
+-- Puts a way back so that it ends at `stop`, and returns where it starts. `target` names where it goes, and
+-- is what is left of "Back to ..." when that is too wide.
+local function drawBack(b, stop, target)
+    local text = "Back to " .. target
     local width = W.Fit(b.label, text, LINE_WIDTH)
     b.full = nil
     if width > BACK_MAX - PAD then
-        width, b.full = W.Fit(b.label, "Back", BACK_MAX - PAD), text
+        b.full = text
+        width = W.Fit(b.label, target:gsub("^%l", string.upper), BACK_MAX - PAD)
     end
     W.Place(b, stop - width - PAD, 3, width + PAD, 20)
     b:Show()
@@ -332,9 +335,8 @@ local function drawBack(b, stop, text)
 end
 
 -- "Back to all time", "Back to yesterday", "Back to Dec 9 - 15": the days the top row has.
-local function backText(filter)
-    local days = F.RangeText(filter):gsub("^All", "all"):gsub("^Today", "today"):gsub("^Yesterday", "yesterday")
-    return "Back to " .. days
+local function backDays(filter)
+    return (F.RangeText(filter):gsub("^All", "all"):gsub("^Today", "today"):gsub("^Yesterday", "yesterday"))
 end
 
 local function drawStepper(b, way, art)
@@ -388,8 +390,8 @@ function B:DrawLine(sub, q)
         if pickWidth > 0 then W.Place(pick, stop + PICK_GAP, 2, pickWidth, 22) end
     else
         -- The ways back first: the name gets all the room they leave.
-        local x = drawBack(back.range, LIMIT, backText(filter))
-        if kind == "run" and session then x = drawBack(back.session, x - BACK_GAP, "Back to session") end
+        local x = drawBack(back.range, LIMIT, backDays(filter))
+        if kind == "run" and session then x = drawBack(back.session, x - BACK_GAP, "session") end
         local e = sub.entry
         local text, owner = D.WhenInside(e) .. ", " .. D.Title(e) .. ", " .. Format.Duration(e.record.played), nil
         if kind == "run" then text = text .. D.ResultText(e) end
