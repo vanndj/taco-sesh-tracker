@@ -247,7 +247,10 @@ test("an archived best time still beats a kept one", function()
     close(ns, session(ns, { runs = { kept } }))
     local s, page, entries, e = summary(ns, kept)
     eq(s.runs, 4); eq(s.timed, 3); eq(s.best, 1200); eq(s.average, 1800)
-    eq(page[2].value, "4"); eq(page[4].value, "20:00")
+    local figure = {}
+    for _, row in ipairs(page) do if row.value then figure[row.text] = row.value end end
+    eq(figure["Runs"], "4"); eq(figure["Best time"], "20:00")
+    eq(figure["Against your average"], "same") -- archived runs are in the average too
     -- The chart and "your usual" stay on kept sessions.
     eq(#ns.HistoryData.Peers(entries, e, { tab = "xp" }), 0); eq(#entries, 2)
 end)

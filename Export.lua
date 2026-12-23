@@ -160,17 +160,12 @@ local function titleOf(e)
     return done and title or e.kind == "run" and "Run" or "Session"
 end
 
-local function isLive(e)
-    if e.kind == "session" then return e.current == true end
-    return e.session == tableOf(ns.char).current and not e.record.stop
-end
-
 local function resultOf(x)
     local e = x.entry
     if not e then return nil end
     local match = e.kind == "run" and e.record.kind == "battleground"
     if match and RESULTS[e.record.result] then return RESULTS[e.record.result] end -- also while still inside
-    if isLive(e) then return "In progress" end
+    if D.IsLive(e) then return "In progress" end
     if match or e.kind ~= "run" then return nil end
     local done, finished = pcall(D.Finished, e)
     return done and finished and "Full clear" or nil

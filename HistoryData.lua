@@ -49,6 +49,12 @@ function D.KindOf(record) return KINDS[record.kind] and record.kind or "manual" 
 
 local function played(record) return tonumber(record.played) or 0 end
 
+-- Whether it is being played now: the current session, or a run of it that isn't closed.
+function D.IsLive(e)
+    if e.kind == "session" then return e.current == true end
+    return type(ns.char) == "table" and e.session == ns.char.current and not e.record.stop
+end
+
 -- When it began, or 0 when no usable time was saved; a session without a start goes by its end,
 -- as in Totals.DayOf.
 local function startOf(e)
@@ -658,20 +664,70 @@ local function clock(sec)
     return string.format("%d:%02d", m, s)
 end
 
--- Rows of the middle column's second page, in the form of D.Breakdown: the run's place over all
--- runs, then the bosses killed in this one. `wide`: the value takes the right edge. nil for a session.
+-- The first rows of D.RunPage: what is known of this run alone. `s` is its D.PlaceSummary, `line`
+-- adds a row.
+local function thisRun(e, s, line)
+    local r, st = e.record, e.record.stats
+    local pvp = r.kind == "battleground"
+    local result = r.result ~= nil and Format.Result(r, GREY) or ""
+    if result == "" then
+        result = D.IsLive(e) and "In progress" or not pvp and D.Finished(e) and "Full clear" or ""
+    end
+    if result ~= "" then line("Result", result) end
+    if played(r) > 0 then line("Length", clock(played(r))) end
+    -- A finished run is one of the timed ones itself: there has to be another.
+    if D.Finished(e) and s.timed > 1 then
+        local d = round(played(r)) - round(s.average) -- as the two read on the page
+        line("Against your average", d == 0 and "same" or clock(math.abs(d)) .. (d < 0 and " faster" or " slower"))
+    end
+    local began = ns.Totals.Time(r.start)
+    if began and began > 0 then line("Started", date("%H:%M", began)) end
+    if pvp then
+        -- Neither has an "unknown": a record without the count holds zero.
+        if st.honorKills > 0 then line("Honorable kills", Format.Number(st.honorKills)) end
+        if st.killingBlows > 0 then line("Killing blows", Format.Number(st.killingBlows)) end
+    end
+    if st.deaths then line("Deaths", Format.Number(st.deaths)) end
+end
+
+-- Rows of the middle column's second page, in the form of D.Breakdown: the run itself, the bosses
+-- killed in it, then its place over all runs. `wide`: the value takes the right edge. A heading with
+-- `owned` names its owner, like D.Record's status. nil for a session.
 function D.RunPage(entries, e)
     local s = D.PlaceSummary(entries, e)
     if not s then return nil end
     local kind = e.record.kind
     local pvp, instance = kind == "battleground", kind == "dungeon" or kind == "raid"
-    local rows = { { head = true, text = whose(e, true) .. " " .. s.name .. " runs" } }
+    local rows = {}
+    local function head(text) rows[#rows + 1] = { head = true, text = text } end
     local function line(text, value) rows[#rows + 1] = { text = text, value = value, wide = true } end
     local function note(text) rows[#rows + 1] = { note = true, text = text } end
+
+    head(pvp and "This match" or "This run")
+    thisRun(e, s, line)
+    if (pvp or instance) and not D.Finished(e) then
+        note("This " .. (pvp and "match" or "run") .. " isn't in the times below.")
+    end
+    if instance then
+        head("Bosses")
+        local kills = D.BossKills(e)
+        for _, kill in ipairs(kills or {}) do line(kill.name, kill.at and clock(kill.at) or Format.NONE) end
+        if not kills then note("No boss kills recorded.") end
+    end
+
+    local function all(owner) return "All " .. owner .. " " .. s.name .. " runs" end
+    head(all(whose(e)))
+    if e.name then
+        local row = rows[#rows]
+        row.owner, row.short = e.name, e.short
+        row.owned = function(name) return all(name .. "'s") end
+    end
     line("Runs", Format.Number(s.runs))
     if pvp then
         line("Won / lost", s.wins .. " / " .. s.losses)
         if s.draws > 0 then line("Drawn", Format.Number(s.draws)) end
+        local known = s.wins + s.losses + s.draws
+        if known < s.runs then note("Won, lost or drawn: " .. Format.Number(known) .. " of " .. Format.Number(s.runs) .. ".") end
     end
     if not (pvp or instance) then
         note("A manual run doesn't tell if it was finished.")
@@ -684,13 +740,6 @@ function D.RunPage(entries, e)
         line("Finished", Format.Number(s.timed))
         line(shortest, clock(s.best))
         line(average, clock(s.average))
-    end
-    if not D.Finished(e) then note("This run isn't in the times.") end
-    if instance then
-        rows[#rows + 1] = { head = true, text = "Bosses" }
-        local kills = D.BossKills(e)
-        for _, kill in ipairs(kills or {}) do line(kill.name, kill.at and clock(kill.at) or Format.NONE) end
-        if not kills then note("No boss kills recorded.") end
     end
     return rows
 end

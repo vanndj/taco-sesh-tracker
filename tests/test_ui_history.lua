@@ -471,13 +471,31 @@ test("a run has a second page for its place and bosses", function()
     eq(H.pages.earnings:IsShown(), true); eq(H.pages.run:IsShown(), true); eq(H.pages.earnings.active:IsShown(), true)
     ok(listText(H.breakdown):find("^Player kills"), listText(H.breakdown))
     H.pages.run:Click()
-    eq(H.pages.run.active:IsShown(), true); ok(listText(H.breakdown):find("^Your Deadmines runs"), listText(H.breakdown))
+    eq(H.pages.run.active:IsShown(), true); ok(listText(H.breakdown):find("^This run"), listText(H.breakdown))
     ok(listText(H.breakdown):find("Rhahk'Zor | 1:05", 1, true), listText(H.breakdown))
-    H:Select(4); ok(listText(H.breakdown):find("^Your Deadmines runs")) -- the choice stays
-    H:SetTab("xp"); ok(listText(H.breakdown):find("^Your Deadmines runs"))
-    H:Select(2); eq(H.pages.run:IsShown(), false); ok(not listText(H.breakdown):find("Deadmines runs"))
+    -- Longer than the area: the lifetime figures are a scroll away.
+    ok(not listText(H.breakdown):find("Best time", 1, true), listText(H.breakdown)); eq(H.breakdown.thumb:IsShown(), true)
+    H.breakdown.frame:GetScript("OnMouseWheel")(H.breakdown.frame, -20)
+    ok(listText(H.breakdown):find("Best time", 1, true), listText(H.breakdown))
+    H:Select(4); ok(listText(H.breakdown):find("^This run"), listText(H.breakdown)) -- the choice stays, from the top
+    H:SetTab("xp"); ok(listText(H.breakdown):find("^This run"))
+    H:Select(2); eq(H.pages.run:IsShown(), false); ok(not listText(H.breakdown):find("^This run"))
     H:Select(3); eq(H.pages.run.active:IsShown(), true)
     H:Toggle(); H:Toggle(); H:Select(3); eq(H.pages.earnings.active:IsShown(), true) -- a fresh window starts on earnings
+end)
+
+test("a long owner is shortened in the heading over all of a place's runs", function()
+    local ns, H = withRuns()
+    ns.char.name = "Bartholomew Featherstonehaugh the Unrelenting"
+    H:Toggle(); H:SetCharacter("*"); H:Select(3); H.pages.run:Click()
+    H.breakdown.frame:GetScript("OnMouseWheel")(H.breakdown.frame, -20)
+    local head
+    for _, row in ipairs(H.breakdown.rows) do
+        if row:IsShown() and text(row.label):find("^All ") then head = row end
+    end
+    ok(head, listText(H.breakdown))
+    ok(text(head.label):find("...'s Deadmines runs", 1, true), text(head.label)); eq(head.label:IsTruncated(), false)
+    ok(hover(head):find(ns.char.name, 1, true), hover(head))
 end)
 
 test("a run's comparison names the place and may take two lines", function()

@@ -529,34 +529,90 @@ test("runs without boss data and broken records give nothing", function()
     eq(D.PlaceName(e[2]), "Run"); ok(D.PlaceSummary(e, e[2]))
 end)
 
-test("the run page: the place, its times, and the bosses", function()
+local function runPage(D, e, x)
+    local out = {}
+    for i, row in ipairs(D.RunPage(e, x)) do out[i] = plain(row.text) .. (row.value and (" | " .. plain(row.value)) or "") end
+    return table.concat(out, "\n")
+end
+
+local function at(min, after) return "Length | " .. min .. (after or "") .. "\nStarted | " .. date("%H:%M", DAY) end
+
+local function warsong(f)
+    f.name, f.kind, f.mapID = "Warsong Gulch", "battleground", 489
+    f.matchStart = f.matchStart or DAY + 90
+    return f
+end
+
+test("the run page leads with the match, then every run of the place", function()
+    local D, e = runs({ warsong({ result = "win", min = 20, honorKills = 12, killingBlows = 3 }), warsong({ result = "loss", min = 30 }),
+        warsong({ result = "left", min = 2 }), warsong({ min = 4 }) })
+    e[2].record.stats.deaths = 2
+    e[5].record.stats.deaths = nil -- from before deaths and results were recorded
+    local place = "All your Warsong Gulch runs\nRuns | 4\nWon / lost | 1 / 1\nWon, lost or drawn: 2 of 4.\nFinished | 2\n"
+        .. "Shortest match | 20:00\nAverage match | 25:00"
+    eq(runPage(D, e, e[2]), "This match\nResult | Won\n" .. at("20:00", "\nAgainst your average | 5:00 faster")
+        .. "\nHonorable kills | 12\nKilling blows | 3\nDeaths | 2\n" .. place)
+    eq(runPage(D, e, e[3]), "This match\nResult | Lost\n" .. at("30:00", "\nAgainst your average | 5:00 slower")
+        .. "\nDeaths | 0\n" .. place)
+    eq(runPage(D, e, e[4]), "This match\nResult | Left early\n" .. at("2:00") .. "\nDeaths | 0\nThis match isn't in the times below.\n" .. place)
+    eq(runPage(D, e, e[5]), "This match\n" .. at("4:00") .. "\nThis match isn't in the times below.\n" .. place)
+    local rows = D.RunPage(e, e[2])
+    eq(rows[2].value, "|cff1eff00Won|r"); eq(rows[4].value, "5:00 faster") -- a longer match isn't bad: no colour
+end)
+
+test("a match of average length is the same, a draw says so, and the only finished one has no average to beat", function()
+    local D, e = runs({ warsong({ result = "draw", min = 20 }), warsong({ result = "win", min = 20 }) })
+    eq(runPage(D, e, e[2]), "This match\nResult | Draw\n" .. at("20:00", "\nAgainst your average | same") .. "\nDeaths | 0\n"
+        .. "All your Warsong Gulch runs\nRuns | 2\nWon / lost | 1 / 0\nDrawn | 1\nFinished | 2\nShortest match | 20:00\nAverage match | 20:00")
+    D, e = runs({ warsong({ result = "win", min = 20 }), warsong({ result = "left", min = 3 }) })
+    ok(not runPage(D, e, e[2]):find("Against", 1, true), runPage(D, e, e[2]))
+end)
+
+test("a run still being played says so", function()
+    local D, e, ns = world({ { open = true, runs = { warsong({ open = true, min = 5 }), { name = "Farming", kind = "manual", open = true, min = 5 } } } }, true)
+    ns.char.current = e[1].session
+    eq(runPage(D, e, e[2]), "This match\nResult | In progress\n" .. at("5:00") .. "\nDeaths | 0\nThis match isn't in the times below.\n"
+        .. "All your Warsong Gulch runs\nRuns | 1\nWon / lost | 0 / 0\nWon, lost or drawn: 0 of 1.\nShortest match | not recorded")
+    eq(runPage(D, e, e[3]), "This run\nResult | In progress\n" .. at("5:00") .. "\nDeaths | 0\n"
+        .. "All your Farming runs\nRuns | 1\nA manual run doesn't tell if it was finished.")
+    e[2].record.result = "loss" -- the match is over, still inside
+    ok(runPage(D, e, e[2]):find("Result | Lost", 1, true), runPage(D, e, e[2]))
+end)
+
+test("part of a match that counts elsewhere has no result of its own and isn't counted", function()
+    local D, e = runs({ warsong({ result = "split", min = 5 }), warsong({ result = "win", min = 20 }) })
+    eq(runPage(D, e, e[2]), "This match\n" .. at("5:00") .. "\nDeaths | 0\nThis match isn't in the times below.\n"
+        .. "All your Warsong Gulch runs\nRuns | 1\nWon / lost | 1 / 0\nFinished | 1\nShortest match | 20:00\nAverage match | 20:00")
+end)
+
+test("the run page of a dungeon: this run, its bosses, then every run", function()
     local D, e = runs({ dungeon("Deadmines", 36, { kills = VC, min = 30 }), dungeon("Deadmines", 36, { kills = VC, min = 20 }),
         dungeon("Deadmines", 36, { kills = { { "Sneed" }, { "Gilnid", 75 } } }) })
-    local function page(at)
-        local out = {}
-        for i, row in ipairs(D.RunPage(e, e[at])) do out[i] = plain(row.text) .. (row.value and (" | " .. plain(row.value)) or "") end
-        return table.concat(out, "\n")
-    end
-    eq(page(2), "Your Deadmines runs\nRuns | 3\nFinished | 2\nBest time | 20:00\nAverage time | 25:00\n"
-        .. "Bosses\nRhahk'Zor | 1:40\nSneed | 3:20\nGilnid | 5:00\nMr. Smite | 6:40\nCaptain Greenskin | 8:20\nEdwin VanCleef | 15:00")
-    eq(page(4), "Your Deadmines runs\nRuns | 3\nFinished | 2\nBest time | 20:00\nAverage time | 25:00\n"
-        .. "This run isn't in the times.\nBosses\nSneed | —\nGilnid | 1:15")
+    local place = "All your Deadmines runs\nRuns | 3\nFinished | 2\nBest time | 20:00\nAverage time | 25:00"
+    eq(runPage(D, e, e[2]), "This run\nResult | Full clear\n" .. at("30:00", "\nAgainst your average | 5:00 slower") .. "\nDeaths | 0\n"
+        .. "Bosses\nRhahk'Zor | 1:40\nSneed | 3:20\nGilnid | 5:00\nMr. Smite | 6:40\nCaptain Greenskin | 8:20\nEdwin VanCleef | 15:00\n" .. place)
+    eq(runPage(D, e, e[4]), "This run\n" .. at("1:00:00") .. "\nDeaths | 0\nThis run isn't in the times below.\n"
+        .. "Bosses\nSneed | —\nGilnid | 1:15\n" .. place)
     eq(D.RunPage(e, e[1]), nil)
 end)
 
-test("the run page of a battleground, a manual run and a dungeon without data", function()
-    local D, e = runs({ { name = "Warsong Gulch", kind = "battleground", result = "win", min = 90, matchStart = DAY + 90 },
-        { name = "Warsong Gulch", kind = "battleground", result = "draw", min = 20, matchStart = DAY + 90 },
-        { name = "Farming", kind = "manual" }, { name = "Stockade", kind = "dungeon" } })
-    local function page(at)
-        local out = {}
-        for i, row in ipairs(D.RunPage(e, e[at])) do out[i] = plain(row.text) .. (row.value and (" | " .. plain(row.value)) or "") end
-        return table.concat(out, "\n")
-    end
-    eq(page(2), "Your Warsong Gulch runs\nRuns | 2\nWon / lost | 1 / 0\nDrawn | 1\nFinished | 2\nShortest match | 20:00\n"
-        .. "Average match | 55:00")
-    eq(page(3 + 1), "Your Farming runs\nRuns | 1\nA manual run doesn't tell if it was finished.")
-    eq(page(5), "Your Stockade runs\nRuns | 1\nBest time | not recorded\nThis run isn't in the times.\nBosses\nNo boss kills recorded.")
-    D, e = runs({ dungeon("Deadmines", 36, { kills = VC, min = 75 }) })
-    eq(plain(D.RunPage(e, e[2])[4].value), "1:15:00")
+test("the run page of a manual run, a dungeon without data, and a record without times", function()
+    local D, e = runs({ { name = "Farming", kind = "manual", min = 75 }, { name = "Stockade", kind = "dungeon" } })
+    eq(runPage(D, e, e[2]), "This run\n" .. at("1:15:00") .. "\nDeaths | 0\n"
+        .. "All your Farming runs\nRuns | 1\nA manual run doesn't tell if it was finished.")
+    eq(runPage(D, e, e[3]), "This run\n" .. at("1:00:00") .. "\nDeaths | 0\nThis run isn't in the times below.\n"
+        .. "Bosses\nNo boss kills recorded.\nAll your Stockade runs\nRuns | 1\nBest time | not recorded")
+    e[3].record.start, e[3].record.played = nil, nil
+    eq(runPage(D, e, e[3]), "This run\nDeaths | 0\nThis run isn't in the times below.\n"
+        .. "Bosses\nNo boss kills recorded.\nAll your Stockade runs\nRuns | 1\nBest time | not recorded")
 end)
+
+test("another character's runs are named for them", function()
+    local D, e = runs({ { name = "Stockade", kind = "dungeon" } })
+    e[2].name, e[2].short = "Vann", "Vann"
+    local rows = D.RunPage(e, e[2])
+    local head = rows[#rows - 2]
+    eq(head.text, "All Vann's Stockade runs"); eq(head.owner, "Vann"); eq(head.short, "Vann")
+    eq(head.owned("Va..."), "All Va...'s Stockade runs")
+end)
+

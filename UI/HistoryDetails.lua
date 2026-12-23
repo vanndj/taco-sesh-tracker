@@ -162,7 +162,7 @@ local function makeRow(row)
         local item = self.item
         if not item or item.note then return nil end
         if item.tip then return type(item.tip) == "function" and item.tip() or item.tip end
-        if item.head then return W.IsCut(self.label) and { item.text } or nil end
+        if item.head then return (self.full or W.IsCut(self.label)) and { item.text } or nil end
         if item.link then return nil, item.link end
         if not (W.IsCut(self.label) or W.IsCut(self.value) or W.IsCut(self.rate)) then return nil end
         return { item.text, item.value, item.rate }
@@ -182,7 +182,13 @@ local function fillRow(row, item, height)
     row.swatch:SetShown(item.color ~= nil or item.faction ~= nil)
     row.rule:SetShown(item.total == true)
     row.label:SetWordWrap(item.note == true)
-    if item.head then fillHeading(row, item, height) return end
+    row.full = nil
+    if item.head then
+        fillHeading(row, item, height)
+        -- Too long with its owner's name: that one is shortened, and the tooltip has it in full.
+        if item.owned then row.full = W.FitName(row.label, item.owned, item.owner, item.short, COLUMN) end
+        return
+    end
     Theme:TextColor(row.label, (item.note or item.muted) and "text.muted" or "text.body")
     Theme:TextColor(row.value, item.muted and "text.muted" or "text.value")
     if item.time then

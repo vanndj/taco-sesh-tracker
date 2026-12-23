@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **This run** in history now starts with the run you selected: its result, length and how that compares with your average, when it started, deaths, and kills in a battleground. The figures for all your runs of that place follow under their own heading, and a battleground says how many of your matches there were won, lost or drawn when that is not all of them.
+
 ## 0.22.0 - 2026-12-22
 
 ### Added
