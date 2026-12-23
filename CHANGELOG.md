@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0 - 2026-12-23
 
 ### Added
 - **This week against the one before.** With Today, 7 days or 30 days picked, **Older** and **Newer** go a day, a week or 30 days back, and the left column says how it compares with the period before it.

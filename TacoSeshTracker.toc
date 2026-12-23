@@ -2,7 +2,7 @@
 ## Title: Taco Sesh Tracker
 ## Notes: Tracks play sessions and dungeon, raid and battleground runs: XP, gold, honor, reputation, kills, loot and jumps.
 ## Author: vanndj
-## Version: 0.23.0
+## Version: 0.24.0
 ## SavedVariables: TacoSeshDB
 ## OptionalDeps: Auctionator
 ## IconTexture: Interface\Icons\INV_Misc_Food_15
