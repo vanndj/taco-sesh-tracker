@@ -348,12 +348,13 @@ local function scope(s)
 end
 
 local function totalLines(s, total)
-    local st, lines = total.stats, {}
+    local st, lines, rates = total.stats, {}, false
     -- `path` tells in how many it was recorded, and in how much time.
     local function add(name, n, path, fmt, rated)
         local known, active = T.Known(total, path)
         if n == 0 or known == 0 then return end
         local rate = rated and Stats.PerHour(n, active)
+        rates = rates or rate ~= nil
         lines[#lines + 1] = name .. ": " .. fmt(n) .. (rate and " (" .. fmt(rate) .. "/hr)" or "")
             .. (known >= total.sessions and "" or total.runs and ", not recorded in all of them" -- a split match is one run in two records
                 or ", recorded in " .. known .. " of " .. plural(total.sessions, "session"))
@@ -375,6 +376,7 @@ local function totalLines(s, total)
     for _, e in ipairs(s.view.entries) do if e.kind == "run" then runs[#runs + 1] = e.record end end
     local matches = E.Clean(Format.Matches(Stats.Matches(runs), ", "))
     if matches ~= "" then lines[#lines + 1] = "Battlegrounds: " .. matches .. (s.archived > 0 and ", archived sessions left out" or "") end
+    if rates then table.insert(lines, 1, "Rates are over all play.") end
     return lines
 end
 

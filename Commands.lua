@@ -18,11 +18,56 @@ local function inInstanceGroup()
     return (IsInGroup and IsInGroup(category)) or (IsInRaid and IsInRaid(category)) or false
 end
 
+-- Whether it is the session being played, or a run of it that isn't closed.
+local function isLive(record)
+    local current = ns.Session and ns.Session:Current()
+    if not current then return false end
+    if record == current then return true end
+    for _, run in ipairs(current.runs or {}) do
+        if run == record then return not run.stop end
+    end
+    return false
+end
+
+-- When it was, for a record that isn't from today: "Dec 20". What is being played is now.
+local function dayOf(record)
+    if isLive(record) then return nil end
+    local t = ns.Totals.Time(record.start) or ns.Totals.Time(record.stop)
+    if not t or ns.Totals.Day(t) == ns.Totals.Day(time()) then return nil end
+    local text = date("%b ", t) .. tonumber(date("%d", t))
+    return date("%Y", t) == date("%Y", time()) and text or (text .. ", " .. date("%Y", t))
+end
+
+-- The message about `record`. `label` names a run; a session goes by its name in History.
+function ns.ShareMessage(record, label)
+    if not label and record.stats and record.runs then
+        local title = ns.HistoryData.Title({ kind = "session", record = record })
+        -- "Level 20" or "Session" says nothing about what was done.
+        if title ~= "Session" and not title:match("^Level %d+$") then label = title end
+    end
+    return ns.Format.Summary(record, label, dayOf(record))
+end
+
+-- Where the Share button can post to right now.
+function ns.ShareChannels()
+    local list = {}
+    local function add(text, chatType) list[#list + 1] = { text = text, chatType = chatType } end
+    local home = LE_PARTY_CATEGORY_HOME
+    if inInstanceGroup() then add("Instance", "INSTANCE_CHAT") end
+    if IsInRaid and IsInRaid(home) then add("Raid", "RAID") end
+    if IsInGroup and IsInGroup(home) then add("Party", "PARTY") end
+    if IsInGuild and IsInGuild() then add("Guild", "GUILD") end
+    add("Say", "SAY")
+    return list
+end
+
+ns.SendChat = send
+
 -- Posts a summary of `record` (a session or run). channelArg: "say", "party", "raid", "instance",
 -- "guild", "whisper <name>"; default is the instance group, then raid, then party, then say.
 function ns.Share(record, label, channelArg)
     if not record then return end
-    local msg = ns.Format.Summary(record, label)
+    local msg = ns.ShareMessage(record, label)
     local word, target = tostring(channelArg or ""):match("^%s*(%S*)%s*(.-)%s*$")
     word = (word or ""):lower()
     local chatType = CHANNELS[word]
@@ -108,9 +153,32 @@ function ns.StartManualRun(name)
     ns.Print("Run started: " .. name .. ".")
 end
 
-ns.slash.new = function()
+local ASK_AFTER = 600 -- seconds played from which closing a session is worth a question
+
+local function newSession()
     ns.Session:NewSession()
     ns.Print("Started a new session.")
+end
+
+-- A new session asked for by hand, from the command, the menu or the key: it asks first when there
+-- is something to lose. Automatic ones don't come through here.
+ns.slash.new = function()
+    local s = ns.Session:Current()
+    ns.Session:Tick()
+    local worth = s and ((tonumber(s.played) or 0) >= ASK_AFTER or ns.Session:ActiveRun() ~= nil)
+    if not (worth and StaticPopup_Show and StaticPopupDialogs) then return newSession() end
+    StaticPopupDialogs.TACOSESH_NEW_SESSION = {
+        text = "Start a new session? This closes the current one, and it can't be undone.",
+        button1 = "New session",
+        button2 = "Keep",
+        -- Not when another session began while the question was open.
+        OnAccept = function(_, data)
+            if data == ns.Session:Current() then return newSession() end
+            ns.Print("A new session had already started.")
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+    StaticPopup_Show("TACOSESH_NEW_SESSION", nil, nil, s)
 end
 
 ns.slash.share = function(rest)

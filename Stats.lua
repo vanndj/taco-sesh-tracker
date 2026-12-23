@@ -196,6 +196,13 @@ function Stats.GoldGains(set)
     return g.loot + g.vendor + g.quest + g.mail + g.other
 end
 
+-- Gold earned: coin looted, vendor sales and quest rewards. Every gold rate is over this; the net
+-- is only ever shown as an amount.
+function Stats.Earned(set)
+    local g = set.gold
+    return g.loot + g.vendor + g.quest
+end
+
 function Stats.NetGold(set)
     return Stats.GoldGains(set) - set.gold.spent
 end

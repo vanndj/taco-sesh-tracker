@@ -236,7 +236,7 @@ end)
 
 test("history shows the auction section directly under farm value, and says what it is", function()
     local text, tips = breakdown(farmed())
-    ok(text:find("Loot at vendor price | 26 | 52/hr\nFarm value (auction) | 2 | \nLoot at auction price | 2 | 4/hr", 1, true), text)
+    ok(text:find("Items (vendor) | 26 | 52/hr\nFarm value (auction) | 2 | \nItems (auction) | 2 | 4/hr", 1, true), text)
     ok(tips:find("last scanned", 1, true) and tips:find("auction house cut", 1, true) and tips:find("estimate", 1, true), tips)
 end)
 
@@ -339,7 +339,7 @@ test("hovering an auction row in history explains the estimate", function()
     local found
     for _, frame in ipairs(mock.frames) do
         local item = rawget(frame, "item")
-        if item and item.text == "Loot at auction price" then
+        if item and item.text == "Items (auction)" then
             frame:GetScript("OnEnter")(frame); found = table.concat(mock.tooltip, " ")
         end
     end
@@ -370,7 +370,7 @@ test("changing the setting redraws an open history window", function()
     local function shown()
         for _, frame in ipairs(mock.frames) do
             local item = rawget(frame, "item")
-            if frame:IsVisible() and item and item.text == "Loot at auction price" then return true end
+            if frame:IsVisible() and item and item.text == "Items (auction)" then return true end
         end
         return false
     end

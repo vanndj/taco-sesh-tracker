@@ -280,9 +280,9 @@ end)
 test("titles", function()
     local bg, dungeon, raid, manual = { kind = "battleground", name = "AV" }, { kind = "dungeon", name = "D" }, { kind = "raid", name = "R" }, { kind = "manual", name = "M" }
     for _, c in ipairs({
-        { { l1 = 59, l2 = 60, runs = { bg } }, "Reached level 60" },
-        { { runs = { bg, dungeon } }, "Battlegrounds" }, { { runs = { dungeon } }, "Dungeons" }, { { runs = { raid } }, "Raids" },
-        { { runs = { manual }, xp = { quest = 5, kill = 5 } }, "Questing" }, { { runs = { manual, bg } }, "Battlegrounds" },
+        { { l1 = 59, l2 = 60, runs = { bg } }, "AV" }, { { l1 = 59, l2 = 60, xp = { kill = 5 } }, "Hunting, reached level 60" },
+        { { runs = { bg, dungeon } }, "AV + D" }, { { runs = { dungeon } }, "D" }, { { runs = { raid } }, "R" },
+        { { runs = { manual }, xp = { quest = 5, kill = 5 } }, "Questing" }, { { runs = { manual, bg } }, "AV" },
         { { xp = { quest = 1, kill = 5 } }, "Hunting" }, { { xp = { other = 5 } }, "Questing" }, { {}, "Level 60" },
     }) do
         local D, e = world({ c[1] }); eq(D.Title(e[1]), c[2])

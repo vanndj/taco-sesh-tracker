@@ -56,11 +56,11 @@ end)
 test("gold per hour is smaller than the other big numbers, coins included", function()
     local ns = boot(function(m) m.level = 60 end)
     local s = ns.Session:Current()
-    s.played = 3600; s.stats.gold.spent = 80300
+    s.played = 3600; s.stats.gold.loot = 80300
     ns.LiveWindow:Refresh()
     local L = ns.LiveWindow.lines
     eq(L.hero._fontSize, 14)
-    ok(L.hero:GetText():find("^%-8|T.-" .. GOLD_ICON .. ":11:11:.-|t 3|T.-" .. SILVER_ICON .. ":11:11:.-|t$"))
+    ok(L.hero:GetText():find("^8|T.-" .. GOLD_ICON .. ":11:11:.-|t 3|T.-" .. SILVER_ICON .. ":11:11:.-|t$"))
     mock.level = 20; ns.LiveWindow:Refresh()
     eq(L.heroUnit:GetText(), "XP / hr"); eq(L.hero._fontSize, 20)
     mock.level = 60; ns.LiveWindow:Refresh()
@@ -352,10 +352,10 @@ test("a right click on the grip opens the menu and a loss shows red in compact v
     LW.OpenMenu = function() menus = menus + 1 end
     LW.grip:GetScript("OnMouseUp")(LW.grip, "RightButton"); eq(menus, 1)
     local s = ns.Session:Current()
-    s.played = 3600; s.stats.gold.spent = 50000
-    mock.level = 60
+    s.played = 3600; s.stats.rep[1] = { name = "Booty Bay", net = -5 }
+    TacoSeshDB.settings.live.hero = "rep"
     LW:SetCompact(true)
-    ok(LW.lines.compactLeft:GetText():find("^|cffff7f7f%-5g/hr|r$"), LW.lines.compactLeft:GetText())
+    ok(LW.lines.compactLeft:GetText():find("^|cffff7f7f%-5 rep/hr|r$"), LW.lines.compactLeft:GetText())
 end)
 
 -- Hiding

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Gold per hour is gold earned** (looted, vendor and quest gold) everywhere: the live window, compact view and minimap tooltip no longer take spending and mail off the rate. The net is still shown as an amount, and a shared message now calls it "net".
+- **One name for each session**, the same in the session picker, history, chart tooltips, shared messages and exports: the places you ran, with Questing or Hunting first when that was most of it. The picker says "Session:" and the start time.
+- **Share to chat** in history now shows the message and lets you pick the channel instead of posting at once. Sessions and runs from another day say their date.
+- **New session asks first** once a session has 10 minutes of play or a run is active.
+- The average in the filter strip is now over only the sessions or runs that earned the stat, like your usual, so the two agree.
+- The gold breakdown says **Items (vendor)** and **Items (auction)**.
+
+### Fixed
+- The dashed "usual" line in history didn't show its value, and disappeared when it was higher than every bar in view.
+
 ## 0.22.1 - 2026-12-22
 
 ### Changed

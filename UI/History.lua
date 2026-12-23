@@ -13,6 +13,7 @@ local WIDTH, HEIGHT = 820, 520
 local LEFT, BOTTOM = 20, 504
 local RIGHT, COLUMN = 533, 267 -- the right column, as in HistoryDetails
 local PICKER, STEP_WIDTH, PICK_WIDTH = 200, 58, 232 -- the session picker in the header
+local PICK_WIDEST = 340 -- it takes what the character button leaves, up to this
 local TAB_WIDTH, TAB_GAP, TAB_ICON, TAB_TEXT = 125, 6, 24, 37 -- six tabs across; TAB_TEXT is where their text starts
 local TEXT, SMALL = "body", "small"
 
@@ -300,10 +301,34 @@ function H:DeleteSelected()
     end
 end
 
-function H:ShareSelected(channelArg)
+-- `text` as lines of up to `width` bytes, broken at spaces: menus don't wrap.
+local function wrapped(text, width)
+    local lines, line = {}, nil
+    for word in text:gmatch("%S+") do
+        if line and #line + 1 + #word > width then
+            lines[#lines + 1], line = line, nil
+        end
+        line = line and (line .. " " .. word) or word
+    end
+    lines[#lines + 1] = line
+    return lines
+end
+
+-- The message as it would be posted, and where to.
+function H:ShareMenu()
     local e = self.selected
     if not e then return end
-    ns.Share(e.record, e.kind == "run" and e.record.name or nil, channelArg)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) and not EasyMenu then
+        ns.Print("Type /taco share to post it.")
+        return
+    end
+    local message = ns.ShareMessage(e.record, e.kind == "run" and e.record.name or nil)
+    local items = {}
+    for _, text in ipairs(wrapped(message, 48)) do items[#items + 1] = { text = text, title = true } end
+    for _, channel in ipairs(ns.ShareChannels()) do
+        items[#items + 1] = { text = channel.text, func = function() ns.SendChat(message, channel.chatType) end }
+    end
+    W.Menu(self.shareButton, items, "TacoSeshHistoryMenu")
 end
 
 local function characterMenu(owner)
@@ -365,7 +390,6 @@ local function makePicker(f)
     p.older = arrow("left", "Older", 1)
     p.button = W.Dropdown(f, PICK_WIDTH, sessionMenu)
     p.label = p.button.label
-    p.label:SetWidth(PICK_WIDTH - 28)
     p.newer = arrow("right", "Newer", -1)
     H.picker = p
 end
@@ -456,9 +480,9 @@ local function makeFooter(f)
     delete:SetScript("OnClick", function() H:DeleteSelected() end)
     H.deleteButton = delete
 
-    local share = W.Button(f, 110, 25, "Share to chat", "controls.shareFill", "controls.shareBorder")
+    local share = W.Button(f, 110, 25, "Share to chat", "controls.segmentFill", "controls.segmentBorder")
     W.Place(share, RIGHT + COLUMN - 110, BOTTOM - 25)
-    share:SetScript("OnClick", function() H:ShareSelected() end)
+    share:SetScript("OnClick", function() H:ShareMenu() end)
     H.shareButton = share
 end
 
@@ -590,7 +614,6 @@ function H:LayoutWindow()
     local p = self.picker
     W.Place(p.older, x, 15)
     W.Place(p.button, x + STEP_WIDTH + 4, 15)
-    W.Place(p.newer, x + STEP_WIDTH + PICK_WIDTH + 8, 15)
     for _, step in ipairs({ p.older, p.newer }) do
         local inset = art and 8 or 5
         step.label:ClearAllPoints()
@@ -616,20 +639,64 @@ local function drawCharacter()
     if name and W.IsCut(b.label) then -- the name matters more than the level
         width, b.full = W.Fit(b.label, name, 176), text
     end
-    b:SetWidth(width + 32)
+    b.wide = width + 32
+    b:SetWidth(b.wide)
     W.Face(b, "controls.artDropdown", { b.triangle })
+end
+
+-- As wide as the header leaves beside the character button, and "Newer" right after it.
+local function placePicker(p)
+    local art = Theme:ArtSpec("frame.historyArt")
+    local x = (art and PICKER + 34 or PICKER) + STEP_WIDTH + 4
+    -- With art the character button is on the left, and the close button ends the row.
+    local edge = art and WIDTH - 50 or WIDTH - 48 - (H.charButton.wide or 208) - 8
+    local width = math.max(PICK_WIDTH, math.min(PICK_WIDEST, edge - x - 4 - STEP_WIDTH))
+    p.button:SetWidth(width)
+    W.Place(p.newer, x + width + 4, 15)
+    return width - 28
+end
+
+-- A title that is too long is cut before anything else, keeping its count of runs; then the owner's
+-- name; and if that isn't enough, "Session:" goes, then the weekday. The full text is on hover.
+local function fitPicker(p, e, room)
+    local name, title = e.short or e.name, D.Title(e)
+    local base, count = title:match("^(.-)( x%d+)$")
+    base, count = base or title, count or ""
+    local shown = title
+    local function set(owner)
+        p.label:SetText(D.PickerText(e, owner, shown))
+        return (p.label:GetStringWidth() or 0) <= room
+    end
+    if set(e.name) then return nil end
+    local full, length = D.PickerText(e, e.name), 0
+    for _ in base:gmatch("[^\128-\191]") do length = length + 1 end
+    while length > 5 do
+        base, length = base:gsub("[^\128-\191][\128-\191]*$", ""), length - 1
+        shown = base:gsub("[%s%+,]+$", "") .. "..." .. count
+        if set(e.name) then return full end
+    end
+    if e.name then W.FitName(p.label, function(owner) return D.PickerText(e, owner, shown) end, e.name, name, room) end
+    p.label:SetWidth(0) -- a text with a width of its own measures no wider than that
+    for _, drop in ipairs({ { "^Session: ", "" }, { "%a%a%a, (%a%a%a %d)", "%1" } }) do
+        if (p.label:GetStringWidth() or 0) <= room then break end
+        p.label:SetText((p.label:GetText():gsub(drop[1], drop[2], 1)))
+    end
+    return full
 end
 
 local function drawPicker()
     local list, at = H:Sessions()
     local p = H.picker
     local e = at and list[at]
+    local room = placePicker(p)
+    p.label:SetWidth(0)
     p.button.full = nil
-    if e and e.name then
-        p.button.full = W.FitName(p.label, function(name) return D.PickerText(e, name) end, e.name, e.short, PICK_WIDTH - 28)
+    if e then
+        p.button.full = fitPicker(p, e, room)
     else
-        p.label:SetText(e and D.PickerText(e) or grey("No sessions here"))
+        p.label:SetText(grey("No sessions here"))
     end
+    p.label:SetWidth(room)
     W.Face(p.button, "controls.artDropdown", { p.button.triangle })
     for b, step in pairs({ [p.older] = 1, [p.newer] = -1 }) do
         local on = at ~= nil and list[at + step] ~= nil
@@ -701,7 +768,7 @@ local function drawFooter(e)
         delete.label:SetJustifyH(at)
     end
     H.shareButton:SetShown(e ~= nil)
-    W.Face(H.shareButton, "controls.artButton")
+    W.Face(H.shareButton, "controls.artSegment")
 end
 
 function H:Draw(v)

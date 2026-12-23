@@ -327,24 +327,104 @@ local function countText(total)
     return plural(total.runs or total.sessions, unitOf(total))
 end
 
--- The line of totals in the window's filter strip, in full.
-function F.Line(total, q)
-    local grey, parts = D.GREY, {}
+-- The rate the strip shows, worked out like "your usual" (HistoryData.Usual): over the active time
+-- of only the sessions, or with a type or place the runs, that earned the stat. Returns their number,
+-- amount and active time; nil when an archived day holds the stat for several sessions, which doesn't
+-- tell which of them earned it.
+local function earners(v, q)
+    local count, sum, active = 0, 0, 0
+    local function take(amount, seconds)
+        if amount == 0 or not Stats.PerHour(amount, seconds) then return false end
+        sum, active = sum + amount, active + seconds
+        return true
+    end
+    local kind = v.filter.kind and "run" or "session"
+    local list = {}
+    for _, e in ipairs(v.entries) do
+        if e.kind == kind then list[#list + 1] = e end
+    end
+    -- Oldest first: a match split over two runs counts once, for the run it ended in, when either earned it.
+    if v.filter.kind then table.sort(list, function(x, y) return D.Start(x) < D.Start(y) end) end
+    local carried = {} -- by character: an earlier part of the match earned it
+    for _, e in ipairs(list) do
+        local earned = take(D.Amount(e.record.stats, q.tab, q.faction), Stats.Active(e.record))
+        local match = e.kind == "run" and e.record.kind == "battleground"
+        if match and e.record.result == "split" then
+            carried[e.char] = carried[e.char] or earned
+        else
+            if earned or match and e.record.partial and carried[e.char] then count = count + 1 end
+            if match then carried[e.char] = false end
+        end
+    end
+    if v.filter.kind then return count, sum, active end -- the archive's runs have no amounts
+    for _, x in ipairs(v.chars) do
+        for day, total in pairs(tableOf(tableOf(x.char.archive).days)) do
+            if type(total) == "table" and (not v.from or day ~= T.NO_DAY and day >= v.from and day <= v.to) then
+                -- Read as saved (Totals.lua repairs it at login): the strip is redrawn every second.
+                local faction = q.tab == "rep" and tableOf(total.rep)[q.faction]
+                local amount = faction and faction.net or 0
+                for _, path in ipairs(PATHS[q.tab] or {}) do amount = amount + (tableOf(total.counts)[path] or 0) end
+                -- A faction that nets to nothing over a day can still have been earned in one of its sessions.
+                if total.sessions == 1 then
+                    if take(amount, total.active) then count = count + 1 end
+                elseif amount ~= 0 or faction then
+                    return nil
+                end
+            end
+        end
+    end
+    return count, sum, active
+end
+
+-- The parts of the line, and the all-play rate when the line shows the other one.
+local function lineParts(v, total, q)
+    local grey = D.GREY
     local n = D.Amount(total.stats, q.tab, q.faction)
     local sessions, active = known(total, PATHS[q.tab])
+    local parts = { played = Format.Duration(total.played) .. grey .. " played|r", count = countText(total) }
     if total.sessions > 0 and sessions == 0 then
-        parts[1] = grey .. D.TEXT[q.tab].name .. " not recorded|r"
+        parts.amount = grey .. D.TEXT[q.tab].name .. " not recorded|r"
     elseif n == 0 then
-        parts[1] = grey .. "No " .. D.TEXT[q.tab].none .. "|r"
+        parts.amount = grey .. "No " .. D.TEXT[q.tab].none .. "|r"
     else
-        local rate = Stats.PerHour(n, active)
         local faction = q.tab == "rep" and total.stats.rep[q.faction]
-        parts[1] = D.Full(q.tab, n) .. " " .. grey .. (faction and faction.name or D.TEXT[q.tab].unit) .. "|r"
-        if rate then parts[2] = D.Full(q.tab, rate) .. grey .. "/hr|r" end
+        local amount = D.Full(q.tab, n) .. " " .. grey
+        parts.amount = amount .. (faction and faction.name or D.TEXT[q.tab].unit) .. "|r"
+        if faction then parts.short = amount .. "rep|r" end
+        local all = Stats.PerHour(n, active)
+        local count, sum, time = earners(v, q)
+        local of = total.runs or total.sessions
+        if count and count > 0 and count < of then
+            parts.rate = D.Full(q.tab, Stats.PerHour(sum, time)) .. grey .. "/hr in " .. Format.Number(count) .. " of " .. countText(total) .. "|r"
+            parts.count, parts.other = nil, all
+        elseif count and count > 0 then
+            parts.rate = D.Full(q.tab, Stats.PerHour(sum, time)) .. grey .. "/hr|r"
+        elseif all then
+            -- Unknown who earned it, or only too little play to give a rate of their own.
+            parts.rate = D.Full(q.tab, all) .. grey .. "/hr over all play|r"
+            parts.unknown = not count
+        end
     end
-    parts[#parts + 1] = Format.Duration(total.played) .. grey .. " played|r"
-    parts[#parts + 1] = countText(total)
-    return table.concat(parts, "   ")
+    return parts
+end
+
+local function join(parts)
+    local list = {}
+    for _, key in ipairs({ "amount", "rate", "played", "count" }) do list[#list + 1] = parts[key] end
+    return table.concat(list, "   ")
+end
+
+-- The line of totals in the window's filter strip. With `fits(text)`, it gives up the time played,
+-- then the count, then the faction's name until it fits.
+function F.Line(v, total, q, fits)
+    local parts = lineParts(v, total, q)
+    local text = join(parts)
+    for _, drop in ipairs({ "played", "count", "amount" }) do
+        if not fits or fits(text) then break end
+        parts[drop] = drop == "amount" and (parts.short or parts.amount) or nil
+        text = join(parts)
+    end
+    return text
 end
 
 local MAIL = "Mail can include gold sent between your own characters."
@@ -369,7 +449,10 @@ end
 -- The tooltip of that line.
 function F.LineTip(v, total, q)
     local lines = { (v.all and "All characters, " or "") .. F.RangeText(v.filter):lower():gsub("^%l", string.upper)
-        .. (v.filter.kind and ", " .. F.WhatText(v.filter) or ""), F.Line(total, q) }
+        .. (v.filter.kind and ", " .. F.WhatText(v.filter) or ""), F.Line(v, total, q) }
+    local parts = lineParts(v, total, q)
+    if parts.other then lines[#lines + 1] = "Over all play: " .. D.Full(q.tab, parts.other) .. "/hr" end
+    if parts.unknown then lines[#lines + 1] = "The archive doesn't tell which sessions earned it, so the rate is over all play." end
     for _, note in ipairs(F.Notes(v, total)) do lines[#lines + 1] = note end
     if v.all and q.tab == "gold" then lines[#lines + 1] = MAIL end
     lines[#lines + 1] = "A session counts on the day it started, even past midnight."
@@ -411,6 +494,7 @@ function F.TotalsPage(v, total, q)
     end
     if total.runs then rows[#rows + 1] = { text = "In sessions", value = Format.Number(total.bySession), wide = true } end
     for _, text in ipairs(F.Notes(v, total)) do note(text) end
+    note("Rates here are over all play.")
 
     local n = D.Amount(st, tab, q.faction)
     if tab == "rep" then

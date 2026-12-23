@@ -108,7 +108,7 @@ test("every column of a session", function()
     export()
     local list, header = rows(ns)
     eq(#list, 2, "the open session is there too")
-    check(list[1], { Character = "Vann", Date = "2023-11-13", Start = "2023-11-13 12:00", Type = "Session", About = "Reached level 21", Result = "",
+    check(list[1], { Character = "Vann", Date = "2023-11-13", Start = "2023-11-13 12:00", Type = "Session", About = "Deadmines", Result = "",
         Sessions = "1", Runs = "2", ["Played (min)"] = "75", ["Away (min)"] = "15", ["Start level"] = "20", ["End level"] = "21",
         XP = "1500", ["XP per hour"] = "1500", ["Gold earned (g)"] = "1.7345", ["Gold earned per hour (g)"] = "1.7345",
         ["Mail and other gold (g)"] = "1", ["Gold spent (g)"] = "0.25", ["Net gold (g)"] = "2.4845", ["Farm value (g)"] = "1.3345",
@@ -342,10 +342,10 @@ test("the summary has the totals and the newest sessions", function()
     end)
     export(); pick(ns, "text")
     local text = ns.ExportBox.parts[1]
-    has(text, "Taco Sesh, Vann, all time\n3 sessions, 3h 0m played\nXP: 12,500 (4,167/hr)\nGold earned: 3g (1g/hr)\nNet gold: 2g\n")
+    has(text, "Taco Sesh, Vann, all time\n3 sessions, 3h 0m played\nRates are over all play.\nXP: 12,500 (4,167/hr)\nGold earned: 3g (1g/hr)\nNet gold: 2g\n")
     has(text, "Battlegrounds: 1 won")
     has(text, "\n\nLatest sessions:\n- 2023-11-14 12:00 ")
-    has(text, "- 2023-11-13 12:00 Battlegrounds, 2h 0m: 12,000 XP, 3g, 50 honor, 1 kill, 2 deaths\n- 2023-11-12 12:00 Questing, 1h 0m: 500 XP")
+    has(text, "- 2023-11-13 12:00 Hunting + Warsong Gulch, 2h 0m: 12,000 XP, 3g, 50 honor, 1 kill, 2 deaths\n- 2023-11-12 12:00 Questing, 1h 0m: 500 XP")
     hasNot(text, "Jumps"); hasNot(text, "more")
     has(note(ns), "Totals and the latest 3 of 3 sessions.")
 end)

@@ -220,7 +220,7 @@ test("nothing that fits says why, and one click clears it", function()
     local ns, H = withPlaces(); H:SetWhat("raid"); H:SetRange("week")
     eq(H.selected, nil); eq(names(H), ""); eq(text(H.chart.empty), "No raid runs in the last 7 days.")
     eq(H.content:IsShown(), true); eq(H.deleteButton:IsShown(), false); eq(H.shareButton:IsShown(), false); eq(text(H.picker.label), "No sessions here")
-    H:DeleteSelected(); H:ShareSelected(); H:SetScope("runs"); H:SetScope("sessions"); H:ScrollChart(1); H:StepSession(1); H:SetPerHour(false); Tick(2)
+    H:DeleteSelected(); H:ShareMenu(); H:SetScope("runs"); H:SetScope("sessions"); H:ScrollChart(1); H:StepSession(1); H:SetPerHour(false); Tick(2)
     for _, tab in ipairs(ns.HistoryData.TABS) do H:SetTab(tab); hover(H.tabs[tab]); hover(H.bar.line) end
     eq(#ns.char.sessions, 4); eq(#mock.chatSent, 0)
     H.chart.clear.clear:Click()

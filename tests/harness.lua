@@ -131,3 +131,15 @@ function tipText(ns)
     if tip.foldHint and tip.foldHint:IsShown() then out[#out + 1] = joined(tip.foldHint) end
     return table.concat(out, "\n")
 end
+
+-- Clicks History's Share button and picks a channel from its menu.
+function shareTo(H, channel)
+    local items, menuUtil = {}, MenuUtil
+    MenuUtil = { CreateContextMenu = function(_, build)
+        build(nil, { CreateButton = function(_, t, fn) items[plain(t)] = fn end, CreateTitle = function() end })
+    end }
+    H.shareButton:Click()
+    MenuUtil = menuUtil
+    ok(items[channel], "not in the menu: " .. channel)
+    items[channel]()
+end

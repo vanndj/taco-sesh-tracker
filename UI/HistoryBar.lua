@@ -73,5 +73,10 @@ function B:Draw(v, total, q)
     ns.HistoryChart.SetActive(self.clear, nil)
     local room = WIDTH - x - (clear:IsShown() and CLEAR + 10 or 0)
     W.Place(self.line, x, 0, room, HEIGHT)
-    W.Fit(self.line.text, F.Line(total, q), room)
+    local fs = self.line.text
+    W.Fit(fs, F.Line(v, total, q, function(text)
+        fs:SetWidth(0)
+        fs:SetText(text)
+        return fs:GetStringWidth() <= room - 2
+    end), room)
 end

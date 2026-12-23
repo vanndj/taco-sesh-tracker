@@ -379,7 +379,7 @@ test("with all characters, everything names the right one of two with the same n
     local ns, H, alt = twins("Ann", "Oak"); local popup
     StaticPopup_Show = function(which, _, _, data) popup = { info = StaticPopupDialogs[which], data = data } end
     H:PickSession(alt.sessions[1])
-    eq(text(H.picker.label):match("^[^,]+"), "Ann Oak"); has(hover(H.picker.button), "Ann Oak (Mage), ") -- no room for the class
+    eq(text(H.picker.label):match("^[^,]+"), "Session: Ann Oak"); has(hover(H.picker.button), "Ann Oak (Mage), ") -- no room for the class
     has(H.record.status:GetText(), "Ann Oak (Mage)"); has(text(H.record.compare), "Ann Oak (Mage)'s usual")
     for _, bar in ipairs(H.chart.bars) do if bar:IsVisible() then has(hover(bar), bar.entry.char == "alt" and "Ann Oak (Mage)" or "Ann Oak (Paladin)") end end
     local gone, kept = alt.sessions[1], alt.sessions[2]
@@ -401,7 +401,7 @@ test("long names stay inside their boxes in every theme, with the rest on hover"
     for _, theme in ipairs(ns.Theme:List()) do
         ns.Theme:SetTheme(theme.key)
         H:SetCharacter("*"); H:PickSession(alt.sessions[1])
-        local label = H.picker.label; ok(label:GetStringWidth() <= 204, theme.key .. ": the picker's text")
+        local label = H.picker.label; ok(label:GetStringWidth() <= label._width, theme.key .. ": the picker's text")
         has(text(label), "..., "); has(text(label), ", 1h"); has(hover(H.picker.button), full .. " (Mage), ")
         ok(H.record.status:GetStringWidth() <= 210, theme.key .. ": the status"); has(text(H.record.status), date("%H:%M", alt.sessions[1].start)); has(hover(H.record.host), full .. " (Mage), ")
         H:SetCharacter("alt")

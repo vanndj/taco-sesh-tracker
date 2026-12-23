@@ -18,7 +18,9 @@ function MB:TooltipLines()
     if not (ns.Attribution and ns.Attribution:IsMaxLevel()) then
         lines[#lines + 1] = "XP/hr: " .. Format.Rate(Stats.PerHour(Stats.TotalXP(s.stats), Stats.Active(s)), Format.Number)
     end
-    lines[#lines + 1] = "Gold/hr: " .. Format.Rate(Stats.PerHour(Stats.NetGold(s.stats), Stats.Active(s)), Format.Money)
+    local earned, net = Stats.Earned(s.stats), Stats.NetGold(s.stats)
+    lines[#lines + 1] = "Gold/hr: " .. Format.Rate(Stats.PerHour(earned, Stats.Active(s)), Format.Money)
+    if net ~= earned then lines[#lines + 1] = "Net gold: " .. Format.Money(net) end
     lines[#lines + 1] = "Kills: " .. Format.Number(s.stats.kills)
     local run = ns.Session:ActiveRun()
     if run then lines[#lines + 1] = "Run: " .. run.name .. " (" .. Format.Duration(run.played) .. ")" end

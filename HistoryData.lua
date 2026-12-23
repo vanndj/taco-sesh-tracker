@@ -178,18 +178,64 @@ function D.Factions(entries)
     return list
 end
 
--- What a session was about, or a run's name.
+local AUTOMATIC = { dungeon = true, raid = true, battleground = true }
+
+local function words(xp) return xp.quest >= xp.kill and "Questing" or "Hunting" end
+
+-- The dungeons, raids and battlegrounds of a session: one or two places by name (and how often, for
+-- one), more by their kinds. nil without any. Also their active time and XP.
+local function automaticRuns(r)
+    local places, kinds, seen = {}, {}, {}
+    local count, active, quest, kill, other = 0, 0, 0, 0, 0
+    for _, run in ipairs(type(r.runs) == "table" and r.runs or {}) do
+        if type(run) == "table" and AUTOMATIC[run.kind] then
+            local name = tostring(run.name or KINDS[run.kind].name):match("^%s*(.-)%s*$")
+            if not seen[name] then
+                seen[name], places[#places + 1] = true, name
+            end
+            if not seen[KINDS[run.kind]] then
+                seen[KINDS[run.kind]] = true
+                kinds[#kinds + 1] = #kinds == 0 and KINDS[run.kind].title or KINDS[run.kind].title:lower()
+            end
+            -- A match split over two runs counts once: for the run it ended in.
+            if run.result ~= "split" then count = count + 1 end
+            active = active + Stats.Active(run)
+            local xp = type(run.stats) == "table" and run.stats.xp
+            if type(xp) == "table" then
+                quest, kill, other = quest + (tonumber(xp.quest) or 0), kill + (tonumber(xp.kill) or 0), other + (tonumber(xp.other) or 0)
+            end
+        end
+    end
+    if #places == 0 then return nil end
+    local text
+    if #places == 1 then
+        text = places[1] .. (count > 1 and (" x" .. count) or "")
+    elseif #places == 2 then
+        text = places[1] .. " + " .. places[2]
+    else
+        text = table.concat(kinds, " + ")
+    end
+    return text, active, { quest = quest, kill = kill, other = other }, #places > 2
+end
+
+-- What a session was about, or a run's name. The one name a session has, wherever it is shown.
 function D.Title(e)
     local r = e.record
     if e.kind == "run" then return tostring(r.name or "Run") end
     local first, last = tonumber(r.startLevel), tonumber(r.endLevel)
-    if first and last and last > first then return "Reached level " .. last end
-    for _, run in ipairs(type(r.runs) == "table" and r.runs or {}) do
-        local title = type(run) == "table" and kindOf(run).title
-        if title then return title end
-    end
+    local up = first and last and last > first
     local xp = r.stats.xp
-    if Stats.TotalXP(r.stats) > 0 then return xp.quest >= xp.kill and "Questing" or "Hunting" end
+    local runs, active, inside, byKind = automaticRuns(r)
+    if runs then
+        -- Mostly something else: that comes first.
+        local outside = { quest = xp.quest - inside.quest, kill = xp.kill - inside.kill, other = xp.other - inside.other }
+        if active * 2 < Stats.Active(r) and outside.quest + outside.kill + outside.other > 0 then
+            return words(outside) .. " + " .. (byKind and runs:lower() or runs)
+        end
+        return runs
+    end
+    if Stats.TotalXP(r.stats) > 0 then return words(xp) .. (up and (", reached level " .. last) or "") end
+    if up then return "Reached level " .. last end
     local level = first or last
     return level and ("Level " .. level) or "Session"
 end
@@ -209,33 +255,27 @@ local function dayAndTime(e)
     return D.Day(e) .. (t > 0 and ", " .. date("%H:%M", t) or "")
 end
 
--- A session in the picker: its day, what it was about (the place, if it was only one) and how long it took.
+-- A session in the picker and its list: the day and start time, what it was about and how long it took.
 local function pickerParts(e)
     local t, now = startOf(e), time()
     local noonBefore = now - (tonumber(date("%H", now)) + 12) * 3600 -- around noon, so a clock change can't move the day
     local on = date("%Y%j", t)
     local day = on == date("%Y%j", now) and "Today" or on == date("%Y%j", noonBefore) and "Yesterday" or D.Day(e)
-    local title, place = D.Title(e), nil
-    for _, run in ipairs(type(e.record.runs) == "table" and e.record.runs or {}) do
-        if type(run) == "table" and kindOf(run).title and run.name then
-            local name = tostring(run.name)
-            if place and place ~= name then place = nil; break end
-            place = name
-        end
-    end
-    return day, place or title, Format.Duration(e.record.played)
+    if t > 0 then day = day .. " " .. date("%H:%M", t) end
+    return day, D.Title(e), Format.Duration(e.record.played)
 end
 
--- `name`: the owner's name, shortened to fit.
-function D.PickerText(e, name)
-    return (e.who and D.Who(e, name) .. ", " or "") .. table.concat({ pickerParts(e) }, ", ")
+-- The selected session, in the picker. `name`: the owner's name, shortened to fit; `title`: the
+-- same for what it was about.
+function D.PickerText(e, name, title)
+    local day, about, length = pickerParts(e)
+    return "Session: " .. (e.who and D.Who(e, name) .. ", " or "") .. day .. ", " .. (title or about) .. ", " .. length
 end
 
--- In the menu the start time tells sessions of one day apart.
+-- A row of the open list.
 function D.MenuText(e, hex)
     local day, title, length = pickerParts(e)
-    local t = startOf(e)
-    return (e.who and e.who .. "  " or "") .. GREY .. day .. (t > 0 and " " .. date("%H:%M", t) or "") .. "|r  |cff" .. hex .. title .. "|r  " .. GREY .. length .. "|r"
+    return (e.who and e.who .. "  " or "") .. GREY .. day .. "|r  |cff" .. hex .. title .. "|r  " .. GREY .. length .. "|r"
 end
 
 ---------------------------------------------------------------------------
@@ -256,7 +296,7 @@ local SOURCES = { xp = { "quest", "kill", "other" }, gold = { "vendor", "quest",
 function D.Amount(stats, tab, faction)
     if tab == "xp" then return Stats.TotalXP(stats) end
     if tab == "honor" then return stats.honor end
-    if tab == "gold" then return stats.gold.loot + stats.gold.vendor + stats.gold.quest end
+    if tab == "gold" then return Stats.Earned(stats) end
     if tab == "loot" then return stats.loot.count end
     if tab == "jumps" then return stats.jumps end
     local f = faction and stats.rep[faction]
@@ -1008,10 +1048,10 @@ function D.Breakdown(e, q, maxLevel, lifetime, entries)
                 rows[#rows].tip = tip
             end
         end
-        farm("Farm value", "Loot at vendor price", st.lootValue, Stats.FarmValue(st))
+        farm("Farm value", "Items (vendor)", st.lootValue, Stats.FarmValue(st))
         -- An unknown value is only worth a mention while Auctionator is there to record it.
         if ns.db.settings.showAuctionValue and (st.auctionValue or ns.Auction.Available()) then
-            farm("Farm value (auction)", "Loot at auction price", st.auctionValue, Stats.FarmValueAuction(st), D.AUCTION_TIP)
+            farm("Farm value (auction)", "Items (auction)", st.auctionValue, Stats.FarmValueAuction(st), D.AUCTION_TIP)
         end
     elseif tab == "rep" then
         local list = Stats.RepList(st)

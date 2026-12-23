@@ -171,7 +171,7 @@ test("history's gold tab splits repairs and adds farm value", function()
     s.stats.gold.loot, s.stats.gold.vendor, s.stats.gold.spent, s.stats.gold.repairs = 80000, 120000, 50400, 38400
     s.stats.lootValue = 194000
     local rows = listText(history(ns, "gold").breakdown)
-    has(rows, "Repairs | -3 84"); has(rows, "Other spending | -1 20"); has(rows, "Farm value | 27 40"); has(rows, "Loot at vendor price | 19 40 | 19 40/hr")
+    has(rows, "Repairs | -3 84"); has(rows, "Other spending | -1 20"); has(rows, "Farm value | 27 40"); has(rows, "Items (vendor) | 19 40 | 19 40/hr")
 end)
 
 test("a dungeon run's card counts deaths", function()

@@ -133,11 +133,12 @@ local function makeUsual(self, plot)
     end
     self.line = line
     local usual = CreateFrame("Button", nil, plot)
-    usual:SetSize(46, 26)
-    usual.text = W.Text(usual, SMALL, "text.label")
-    usual.text:SetPoint("TOPLEFT")
-    usual.text:SetSize(46, 26)
-    usual.text:SetJustifyV("TOP")
+    usual:SetSize(52, 26)
+    -- Two texts: word wrap is off, so a second line in one of them would not show.
+    usual.label, usual.value = W.Text(usual, SMALL, "text.label"), W.Text(usual, SMALL, "text.label")
+    W.Place(usual.label, 0, 0, 52, 13)
+    W.Place(usual.value, 0, 13, 52, 13)
+    usual.label:SetText("usual")
     W.Tooltip(usual, function() return D.UsualLines(C.focus, C.q, C.peers) end)
     self.usual = usual
 end
@@ -308,18 +309,16 @@ local function drawBar(self, bar, e, lo, hi, unit, zero, labelled)
     end
 end
 
-local function drawUsual(self, lo, hi, unit, zero, hasBars)
-    local usual = self.peers and hasBars and D.Usual(self.peers, self.q) or nil
-    local shown = usual ~= nil and usual >= lo and usual <= hi
-    self.line:SetShown(shown)
-    self.usual:SetShown(shown)
-    if not shown then return end
+local function drawUsual(self, usual, unit, zero)
+    self.line:SetShown(usual ~= nil)
+    self.usual:SetShown(usual ~= nil)
+    if not usual then return end
     local y = zero + usual * unit
     self.line:ClearAllPoints()
     self.line:SetPoint("BOTTOMLEFT", 0, y)
     self.usual:ClearAllPoints()
     self.usual:SetPoint("BOTTOMLEFT", WIDTH + 6, math.min(self.tallest - 14, math.max(0, y - 12)))
-    self.usual.text:SetText("usual\n" .. D.Short(self.q.tab, usual))
+    self.usual.value:SetText(D.Short(self.q.tab, usual))
 end
 
 local function drawDays(self, view)
@@ -365,6 +364,10 @@ function C:Draw(d)
     for i = 1, count do view[i] = bars[self.offset + count + 1 - i] end
     self.slot = math.min(count < 8 and 60 or 80, (WIDTH - GAP * (count - 1)) / math.max(1, count))
     local lo, hi = D.Scale(view, d.q)
+    local peak = hi >= -lo and hi or lo -- of the bars: the one to label
+    -- The scale takes the usual in, so its line shows even when it is beyond every bar.
+    local usual = self.peers and count > 0 and D.Usual(self.peers, self.q) or nil
+    if usual then lo, hi = math.min(lo, usual), math.max(hi, usual) end
     local unit = hi > lo and self.tallest / (hi - lo) or 0
     local zero = -lo * unit
     self.zero = zero
@@ -372,7 +375,6 @@ function C:Draw(d)
     self.base:SetPoint("BOTTOMLEFT", 0, zero - 1)
     self.base:SetSize(WIDTH, 1)
     self.arrow:Hide()
-    local peak = hi >= -lo and hi or lo
     for i, bar in ipairs(self.bars) do
         local e = view[i]
         if e then
@@ -384,7 +386,7 @@ function C:Draw(d)
         end
         bar:SetShown(e ~= nil)
     end
-    drawUsual(self, lo, hi, unit, zero, count > 0)
+    drawUsual(self, usual, unit, zero)
     drawDays(self, view)
     self.empty:SetShown(count == 0)
     if count == 0 then self.empty:SetText(d.reason or D.EmptyChart(d.q, d.total, d.earned, d.part)) end

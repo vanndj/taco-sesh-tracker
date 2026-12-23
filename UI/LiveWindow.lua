@@ -146,7 +146,7 @@ end
 
 function HERO.gold(_, s, L)
     local net = Stats.NetGold(s.stats)
-    L.hero:SetText(Format.Rate(Stats.PerHour(net, Stats.Active(s)), heroCoins))
+    L.hero:SetText(Format.Rate(Stats.PerHour(Stats.Earned(s.stats), Stats.Active(s)), heroCoins))
     L.heroUnit:SetText("gold / hr")
     L.ttlLabel:SetText("net")
     L.ttl:SetText(signedCoins(net))
@@ -277,7 +277,7 @@ end
 
 local function setGoldRow(s, L)
     local net = Stats.NetGold(s.stats)
-    L.gold:SetText(Format.Rate(Stats.PerHour(net, Stats.Active(s)), Format.CoinMoney) .. GREY .. "/hr|r")
+    L.gold:SetText(Format.Rate(Stats.PerHour(Stats.Earned(s.stats), Stats.Active(s)), Format.CoinMoney) .. GREY .. "/hr|r")
     L.net:SetText(GREY .. "Net|r " .. signedCoins(net))
 end
 
@@ -473,7 +473,7 @@ function LW:CompactRate(s)
     if hero == "xp" then
         rate, suffix, fmt = Stats.PerHour(Stats.TotalXP(st), Stats.Active(s)), " XP/hr", Format.Short
     elseif hero == "gold" then
-        rate, suffix, fmt = Stats.PerHour(Stats.NetGold(st), Stats.Active(s)), "/hr", wholeGold
+        rate, suffix, fmt = Stats.PerHour(Stats.Earned(st), Stats.Active(s)), "/hr", wholeGold
     elseif hero == "honor" then
         rate, suffix, fmt = Stats.PerHour(st.honor, Stats.Active(s)), " honor/hr", Format.Short
     elseif hero == "farm" then

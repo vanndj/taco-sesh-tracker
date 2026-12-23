@@ -546,6 +546,8 @@ function ResetMock()
         if category == 2 then return mock.instanceGroup and mock.raid end
         return mock.raid
     end
+    _G.LE_PARTY_CATEGORY_HOME = 1
+    _G.IsInGuild = function() return mock.guild == true end
     _G.GetNumGroupMembers = function() return #mock.group > 0 and #mock.group + 1 or 0 end
     _G.GetCursorPosition = function() return mock.cursor[1], mock.cursor[2] end
 

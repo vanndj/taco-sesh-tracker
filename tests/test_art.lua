@@ -1011,7 +1011,7 @@ test("the history window's size, title, close, character and picker per theme", 
     P(H.charButton, 1, "TOPRIGHT", -48, -15)
     P(H.picker.older, 1, "TOPLEFT", 200, -15)
     P(H.picker.button, 1, "TOPLEFT", 262, -15)
-    P(H.picker.newer, 1, "TOPLEFT", 498, -15)
+    P(H.picker.newer, 1, "TOPLEFT", 594, -15) -- the picker takes what the character button leaves
     P(H.content, 1, "TOPLEFT", 0, 0); P(H.content, 2, "BOTTOMRIGHT", 0, 0)
     eq(H.picker.older.label._points[1][2], 5)
 
@@ -1022,7 +1022,7 @@ test("the history window's size, title, close, character and picker per theme", 
     P(H.charButton, 1, "TOPLEFT", 20, -15)
     P(H.picker.older, 1, "TOPLEFT", 234, -15)
     P(H.picker.button, 1, "TOPLEFT", 296, -15)
-    P(H.picker.newer, 1, "TOPLEFT", 532, -15)
+    P(H.picker.newer, 1, "TOPLEFT", 640, -15)
     P(H.content, 1, "TOPLEFT", 0, 0)
     eq(H.picker.older.label._points[1][2], 8, "the step label sits further in")
     eq(H.picker.newer.label._points[1][2], -8)
@@ -1105,7 +1105,7 @@ test("the buttons: share, delete on and off, older and newer, the dropdowns and 
     local ns, H = historyOf("classic", 2)
     eq(H.selected.current, false)
     local d = H.deleteButton
-    eq(rawget(H.shareButton, "_art").face.path, "controls.artButton"); colorIs(H.shareButton.label, "ffd100")
+    eq(rawget(H.shareButton, "_art").face.path, "controls.artSegment"); colorIs(H.shareButton.label, "9a9a9a")
     eq(rawget(d, "_art").face.path, "controls.artButton"); eq(d._alpha, 1); colorIs(d.label, "ffd100")
     eq(d.label._points[1][1], "CENTER"); eq(d.label._justify, "CENTER")
     d:GetScript("OnEnter")(d); d:GetScript("OnLeave")(d)
@@ -1134,7 +1134,7 @@ test("the buttons: share, delete on and off, older and newer, the dropdowns and 
 
     -- Blizzard's own labels.
     ns.Theme:SetTheme("blizzard")
-    colorIs(H.shareButton.label, "ffd100"); colorIs(H.picker.older.label, "ffffff"); colorIs(mode.total.label, "ffffff")
+    colorIs(H.shareButton.label, "a9a9a9"); colorIs(H.picker.older.label, "ffffff"); colorIs(mode.total.label, "ffffff")
     colorIs(mode.hour.label, "a9a9a9")
     colorIs(d.label, "8a8a8a")
     eq(rawget(d, "_art").face.path, "controls.artButtonOff")

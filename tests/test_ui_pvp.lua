@@ -423,8 +423,8 @@ end)
 test("the share line adds honor and the top faction", function()
     local ns, s = record({ honor = 2700, honorKills = 41 }); s.stats.gold.loot = 4500; s.stats.kills = 37
     ns:Fire("REP", SG, "Stormpike Guard", 1125); ns:Fire("REP", BB, "Booty Bay", -25)
-    eq(ns.Format.Summary(s), "Taco Sesh: 1h30m, +45s, 37 kills, 2,700 honor (1.8k/hr, 41 HK), +1,125 Stormpike Guard (750/hr)")
-    s.played = 30; eq(ns.Format.Summary(s), "Taco Sesh: 30s, +45s, 37 kills, 2,700 honor (41 HK), +1,125 Stormpike Guard")
+    eq(ns.Format.Summary(s), "Taco Sesh: 1h30m, +45s net, 37 kills, 2,700 honor (1.8k/hr, 41 HK), +1,125 Stormpike Guard (750/hr)")
+    s.played = 30; eq(ns.Format.Summary(s), "Taco Sesh: 30s, +45s net, 37 kills, 2,700 honor (41 HK), +1,125 Stormpike Guard")
     s.stats.honorKills = 0; ok(ns.Format.Summary(s):find("2,700 honor, +1,125", 1, true))
 end)
 

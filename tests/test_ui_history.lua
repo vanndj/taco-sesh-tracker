@@ -67,8 +67,9 @@ end)
 
 test("share sends the selected session or run", function()
     local ns = withHistory(); local H = ns.History
-    H:Select(3); H:ShareSelected("say"); ok(mock.chatSent[1].msg:find("The Deadmines"))
-    H:Toggle(); H:Select(2); H.shareButton:Click(); ok(mock.chatSent[2].msg:find("^Taco Sesh: 1m")); eq(mock.chatSent[2].chatType, "SAY")
+    H:Toggle(); H:Select(3); shareTo(H, "Say"); ok(mock.chatSent[1].msg:find("The Deadmines"))
+    H:Select(2); local menu = mock.installMenu(); H.shareButton:Click(); eq(#mock.chatSent, 1)
+    ok(menu.entries[1].text:find("^Taco Sesh — The Deadmines: 1m"), menu.entries[1].text); eq(menu.entries[#menu.entries].text, "Say")
 end)
 
 test("another character's history can be shown", function()
@@ -247,14 +248,14 @@ end)
 test("the usual line agrees with the percentage, and explains itself", function()
     local ns, H = withSaved(2, function(st, i) st.honor = i == 1 and 300 or 100 end)
     H:Toggle(); H:Select(2); H:SetTab("honor")
-    eq(text(H.chart.usual.text), "usual\n200"); eq(text(H.record.compare), "50% above usual"); ok(hover(H.chart.usual):find("Your usual: 200 an hour", 1, true))
+    eq(text(H.chart.usual.value), "200"); eq(text(H.record.compare), "50% above usual"); ok(hover(H.chart.usual):find("Your usual: 200 an hour", 1, true))
     ns.char.sessions[2].stats.honor = 0; H:Refresh(); eq(H.chart.usual:IsShown(), false); eq(H.chart.line:IsShown(), false)
 end)
 
 test("a short session is drawn at full height with a break", function()
     local ns, H = withSaved(2, function(st, i, r) st.honor = 100; if i == 1 then r.played = 300 end end)
     H:Toggle(); H:Select(3); H:SetTab("honor"); local b = shownBars(H)
-    eq(b[1].broken:IsShown(), false); eq(b[2].broken:IsShown(), true); eq(text(b[2].value), "1.2k"); eq(b[1].parts[1]._height, b[2].parts[1]._height)
+    eq(b[1].broken:IsShown(), false); eq(b[2].broken:IsShown(), true); eq(text(b[2].value), "1.2k"); eq(b[2].parts[1]._height, 112); ok(b[1].parts[1]._height < 112) -- the usual, above the long one, is in the scale
     ok(b[2].stack:GetAlpha() < b[1].stack:GetAlpha()); ok(hover(b[2]):find("doesn't set the scale"))
 end)
 
@@ -319,7 +320,7 @@ end)
 test("a character without sessions gets the empty message", function()
     local ns, H = withSaved(2); TacoSeshDB.characters["Alt-"] = { sessions = {} }
     H:Toggle(); eq(H.content:IsShown(), true); eq(H.empty:IsShown(), false)
-    H:SetCharacter("Alt-"); eq(H.content:IsShown(), false); eq(H.empty:IsShown(), true); H:ShareSelected(); eq(#mock.chatSent, 0)
+    H:SetCharacter("Alt-"); eq(H.content:IsShown(), false); eq(H.empty:IsShown(), true); H:ShareMenu(); eq(#mock.chatSent, 0)
     H:DeleteSelected(); H:SetTab("gold"); H:SetScope("runs"); H:ScrollChart(1); H:SetCharacter(ns.playerKey); eq(H.content:IsShown(), true); eq(H.q.scope, "sessions")
 end)
 
@@ -430,10 +431,10 @@ test("the session menu lists them all and opens one", function()
     s[3].runs = { run(ns, "Blackrock Spire", "dungeon"), run(ns, "Stratholme", "dungeon") }
     local items = {}
     MenuUtil = { CreateContextMenu = function(_, build) items = {}; build(nil, { CreateButton = function(_, t, fn) items[#items + 1] = { t = plain(t), fn = fn } end }) end }
-    H:Toggle(); ok(text(H.picker.label):find("^Today, Level 20")); H.picker.button:Click(); eq(#items, 4)
-    ok(items[1].t:find("^Today %d%d:%d%d  Level 20")); ok(items[2].t:find("^Yesterday %d%d:%d%d  Hunting  1h")); ok(items[3].t:find("Blackrock Spire", 1, true)); ok(items[4].t:find("Dungeons", 1, true))
+    H:Toggle(); ok(text(H.picker.label):find("^Session: Today %d%d:%d%d, Level 20")); H.picker.button:Click(); eq(#items, 4)
+    ok(items[1].t:find("^Today %d%d:%d%d  Level 20")); ok(items[2].t:find("^Yesterday %d%d:%d%d  Hunting  1h")); ok(items[3].t:find("Blackrock Spire x2", 1, true)); ok(items[4].t:find("Blackrock Spire + Stratholme", 1, true))
     ok(items[3].t:find("^" .. ns.HistoryData.Day(H:Entries()[3]):gsub("%p", "%%%0")))
-    items[3].fn(); eq(H.selected.record, s[2]); ok(text(H.picker.label):find("Blackrock Spire, 1h", 1, true))
+    items[3].fn(); eq(H.selected.record, s[2]); ok(text(H.picker.label):find("Blackrock Spire x2, 1h", 1, true))
     H.picker.button:Click(); local gone = items[4].fn; ns.History:DeleteRecord(s[3]); gone(); eq(H.selected.record, s[2]) -- deleted while the menu was open
     MenuUtil = nil
 end)
@@ -450,7 +451,7 @@ end)
 
 test("a run with a damaged name doesn't break the picker", function()
     local ns, H = withSaved(1); ns.char.sessions[1].runs = { run(ns, {}, "dungeon") }
-    H:Toggle(); H.picker.older:Click(); ok(text(H.picker.label):find("^Yesterday, "))
+    H:Toggle(); H.picker.older:Click(); ok(text(H.picker.label):find("^Session: Yesterday "))
 end)
 
 local function withRuns()
@@ -501,7 +502,7 @@ end)
 test("a run's comparison names the place and may take two lines", function()
     local ns, H = withRuns()
     H:Toggle(); H:Select(3); H:SetTab("honor")
-    eq(text(H.record.compare), "50% below your usual Deadmines"); eq(text(H.chart.usual.text), "usual\n400")
+    eq(text(H.record.compare), "50% below your usual Deadmines"); eq(text(H.chart.usual.value), "400")
     ok(H.record.compare._height >= 15)
     ns.char.sessions[1].runs[1].name = "Scarlet Monastery"; ns.char.sessions[1].runs[1].bosses = { map = 189, kills = {} }
     H:Refresh(); eq(text(H.record.compare), "No other Scarlet Monastery (wing unknown) run with honor yet")

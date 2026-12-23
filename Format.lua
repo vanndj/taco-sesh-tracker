@@ -163,8 +163,16 @@ end
 
 Format.CHAT_LIMIT = 255 -- bytes in one chat message
 
--- One-line chat summary of a session or run record. `label` names a run.
-function Format.Summary(record, label)
+-- The first `limit` bytes of `text`, or a little less: never part of a letter.
+local function cut(text, limit)
+    if #text <= limit then return text end
+    local at = math.max(0, limit)
+    while at > 0 and text:byte(at + 1) >= 128 and text:byte(at + 1) < 192 do at = at - 1 end
+    return text:sub(1, at)
+end
+
+-- One-line chat summary of a session or run record. `label` names it, `day` says when it was.
+function Format.Summary(record, label, day)
     local Stats = ns.Stats
     local active = Stats.Active(record)
     local parts = { (Format.Duration(record.played):gsub(" ", "")) }
@@ -175,7 +183,7 @@ function Format.Summary(record, label)
         if rate then text = text .. " (" .. Format.Short(math.floor(rate + 0.5)) .. "/hr)" end
         parts[#parts + 1] = text
     end
-    parts[#parts + 1] = (Format.SignedMoney(Stats.NetGold(record.stats)):gsub(" ", ""))
+    parts[#parts + 1] = (Format.SignedMoney(Stats.NetGold(record.stats)):gsub(" ", "")) .. " net"
     local kills = record.stats.kills or 0
     parts[#parts + 1] = Format.Number(kills) .. (kills == 1 and " kill" or " kills")
     local base = #parts
@@ -199,11 +207,20 @@ function Format.Summary(record, label)
         parts[#parts + 1] = Format.Signed(top.net) .. " " .. top.name .. (rate and (" (" .. rate .. ")") or "")
     end
 
-    local head = label and ("Taco Sesh — " .. label .. ": ") or "Taco Sesh: "
-    local text = head .. table.concat(parts, ", ")
+    local function message()
+        local about = label and day and (label .. ", " .. day) or label or day
+        local head = about and ("Taco Sesh — " .. about .. ": ") or "Taco Sesh: "
+        return head .. table.concat(parts, ", ")
+    end
+    local text = message()
     while #text > Format.CHAT_LIMIT and #parts > base do
         parts[#parts] = nil -- reputation goes first, then honor
-        text = head .. table.concat(parts, ", ")
+        text = message()
     end
-    return text
+    -- A very long name is cut before any number.
+    if #text > Format.CHAT_LIMIT and label then
+        label = cut(label, #label - (#text - Format.CHAT_LIMIT) - 3) .. "..."
+        text = message()
+    end
+    return cut(text, Format.CHAT_LIMIT)
 end

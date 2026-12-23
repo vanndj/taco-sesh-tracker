@@ -2,7 +2,7 @@ test("summary text", function()
     local ns = boot()
     local s = ns.Session:Current()
     s.played = 4320; s.stats.xp.kill = 17800; s.stats.gold.loot = 49500; s.stats.kills = 212
-    eq(ns.Format.Summary(s), "Taco Sesh: 1h12m, 17,800 XP (14.8k/hr), +4g95s, 212 kills")
+    eq(ns.Format.Summary(s), "Taco Sesh: 1h12m, 17,800 XP (14.8k/hr), +4g95s net, 212 kills")
     ok(ns.Format.Summary(s, "The Deadmines"):find("^Taco Sesh — The Deadmines: 1h12m"))
 end)
 
@@ -10,7 +10,7 @@ test("summary omits xp when none was earned", function()
     local ns = boot()
     local s = ns.Session:Current()
     s.played = 600; s.stats.kills = 3
-    eq(ns.Format.Summary(s), "Taco Sesh: 10m, +0c, 3 kills")
+    eq(ns.Format.Summary(s), "Taco Sesh: 10m, +0c net, 3 kills")
 end)
 
 test("share picks group channel by default and honors whisper", function()
