@@ -153,8 +153,10 @@ test("the history window has a Jumps tab with the record's and the lifetime numb
     H:Toggle(); H:SetTab("jumps"); H:Refresh()
     eq(plain(H.tabs.jumps.name:GetText()), "Jumps")
     eq(plain(H.tabs.jumps.value:GetText()), "6/hr")
-    eq(listText(H.breakdown), "This session\nJumps | 6 | 6/hr\nBest streak | 6\nLifetime\nJumps | 1,006\nBest streak | 30")
+    eq(listText(H.breakdown), "This session\nJumps | 6 | 6/hr\nBest streak | 6") -- lifetime is about all time
     eq(plain(H.record.number:GetText()), "6")
+    H:GoRange()
+    eq(listText(H.breakdown), "Jumps\nJumps | 6 | 6/hr\nBest streak | 6\nLifetime\nJumps | 1,006\nBest streak | 30")
 end)
 
 test("another character's lifetime numbers come from its GUID", function()
@@ -165,6 +167,7 @@ test("another character's lifetime numbers come from its GUID", function()
     local H = ns.History
     H:Toggle(); H:SetCharacter("Alt-Stormrage"); H:SetTab("jumps")
     eq(listText(H.breakdown), "No jumps in this session.\nLifetime\nJumps | 9\nBest streak | 3")
+    H:Select(1); eq(listText(H.breakdown), "No jumps in this session.")
 end)
 
 test("the gold tab's rate fits: one coin", function()
@@ -180,7 +183,8 @@ test("a character without a GUID on file shows no lifetime numbers", function()
     ns.db.characters["Alt-Stormrage"].sessions[1].stats.jumps = 4
     local H = ns.History
     H:Toggle(); H:SetCharacter("Alt-Stormrage"); H:SetTab("jumps")
-    eq(listText(H.breakdown), "This session\nJumps | 4 | 4/hr\nBest streak | 0")
+    eq(listText(H.breakdown), "Jumps\nJumps | 4 | 4/hr\nBest streak | 0")
+    H:Select(1); eq(listText(H.breakdown), "This session\nJumps | 4 | 4/hr\nBest streak | 0")
 end)
 
 test("the live tooltip has a Jumps card once there are jumps", function()
@@ -189,5 +193,5 @@ test("the live tooltip has a Jumps card once there are jumps", function()
     Tick(1); f:GetScript("OnEnter")(f)
     ok(not tipText(ns):find("Jumps"))
     Jump(3, 1); ns.LiveTooltip:Refresh()
-    eq(tipCard(ns, "jumps"), "Jumps | 3\n3/hr | First one recorded\nBest streak | 3\nLifetime | 3\nBest ever | 3")
+    eq(tipCard(ns, "jumps"), "Jumps | 3\n3/hr | The only session with jumps\nBest streak | 3\nLifetime | 3\nBest ever | 3")
 end)

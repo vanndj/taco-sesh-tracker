@@ -244,9 +244,11 @@ function T.Trim(char, cap)
 end
 
 -- Adds the zones of a character's archived sessions, by day as in T.ForCharacter, to a sum of Zones.lua.
-function T.ArchivedZones(sum, char, from, to)
-    for day, saved in pairs(tableOf(tableOf(tableOf(char).archive).zones)) do
-        if type(day) == "string" and inRange(day, from, to) then ns.Zones.AddArchived(sum, saved) end
+-- `only(day)` leaves out the archived days (counts, sessions) it is false for.
+function T.ArchivedZones(sum, char, from, to, only)
+    local archive = tableOf(tableOf(char).archive)
+    for day, saved in pairs(tableOf(archive.zones)) do
+        if type(day) == "string" and inRange(day, from, to) and (not only or only(tableOf(tableOf(archive.days)[day]))) then ns.Zones.AddArchived(sum, saved) end
     end
 end
 

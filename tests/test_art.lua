@@ -1002,48 +1002,43 @@ local function colorIs(fs, hex, msg)
     nearList(fs._textColor, { r, g, b, 1 }, msg)
 end
 
-test("the history window's size, title, close, character and picker per theme", function()
+test("the history window's size, title, close and top row per theme", function()
     local ns, H = historyOf()
-    local f = H.frame
+    local f, B = H.frame, H.bar
+    -- The "Showing" line's steppers are part of the line: no theme moves them.
+    local function steppers() P(B.older, 1, "TOPLEFT", 654, -3); P(B.newer, 1, "TOPLEFT", 716, -3) end
     eq(f._width, 820); eq(f._height, 520); eq(f._clampInsets, nil)
-    P(H.title, 1, "TOPLEFT", 20, -16); eq(H.title._width, 174); eq(H.title._height, 20)
+    P(H.title, 1, "TOPLEFT", 20, -16); eq(H.title._width, 82); eq(H.title._height, 20); eq(H.title:GetText(), "Taco Sesh")
     P(H.close, 1, "TOPRIGHT", -18, -14); eq(H.close._width, 24)
-    P(H.charButton, 1, "TOPRIGHT", -48, -15)
-    P(H.picker.older, 1, "TOPLEFT", 200, -15)
-    P(H.picker.button, 1, "TOPLEFT", 262, -15)
-    P(H.picker.newer, 1, "TOPLEFT", 594, -15) -- the picker takes what the character button leaves
+    P(B.character, 1, "TOPLEFT", 106, -15); P(B.export, 1, "TOPLEFT", 716, -16) -- after the title, up to the close button
     P(H.content, 1, "TOPLEFT", 0, 0); P(H.content, 2, "BOTTOMRIGHT", 0, 0)
-    eq(H.picker.older.label._points[1][2], 5)
+    steppers()
 
     ns.Theme:SetTheme("classic")
     eq(f._width, 820); eq(f._height, 520); nearList(f._clampInsets, { 0, 0, 25, 0 })
     pointIs(H.title, 1, "CENTER", f, "TOP", 0, 8); eq(H.title._fontSize, 14); eq(H.title._justify, "CENTER"); eq(H.title._width, 200)
+    eq(H.title:GetText(), "Taco Sesh History")
     P(H.close, 1, "TOPRIGHT", -12, -12); eq(H.close._width, 20); eq(H.close._height, 20)
-    P(H.charButton, 1, "TOPLEFT", 20, -15)
-    P(H.picker.older, 1, "TOPLEFT", 234, -15)
-    P(H.picker.button, 1, "TOPLEFT", 296, -15)
-    P(H.picker.newer, 1, "TOPLEFT", 640, -15)
+    P(B.character, 1, "TOPLEFT", 20, -15); P(B.export, 1, "TOPLEFT", 710, -16) -- the title is on its plate
     P(H.content, 1, "TOPLEFT", 0, 0)
-    eq(H.picker.older.label._points[1][2], 8, "the step label sits further in")
-    eq(H.picker.newer.label._points[1][2], -8)
+    steppers()
 
     ns.Theme:SetTheme("blizzard")
     eq(f._width, 820); eq(f._height, 532); nearList(f._clampInsets, { 0, 0, 0, 0 })
     pointIs(H.title, 1, "CENTER", f, "TOP", 0, -14.5); eq(H.title._fontSize, 13)
     P(H.close, 1, "TOPRIGHT", -8, -3.5); eq(H.close._width, 22)
-    P(H.charButton, 1, "TOPLEFT", 20, -27)
-    P(H.picker.older, 1, "TOPLEFT", 234, -15)
+    P(B.character, 1, "TOPLEFT", 20, -15); P(H.top, 1, "TOPLEFT", 0, -12) -- the top row moves down as a whole
     P(H.content, 1, "TOPLEFT", 0, -12); P(H.content, 2, "BOTTOMRIGHT", 0, 0)
     P(H.empty, 1, "TOPLEFT", 0, -12)
+    steppers()
 
     ns.Theme:SetTheme("default")
-    eq(f._height, 520); eq(H.title._justify, "LEFT"); eq(H.title._fontSize, 10, "the size it was made with")
-    P(H.title, 1, "TOPLEFT", 20, -16); eq(H.title._width, 174)
+    eq(f._height, 520); eq(H.title._justify, "LEFT"); eq(H.title._fontSize, 10, "the size it was made with"); eq(H.title:GetText(), "Taco Sesh")
+    P(H.title, 1, "TOPLEFT", 20, -16); eq(H.title._width, 82)
     P(H.close, 1, "TOPRIGHT", -18, -14); eq(H.close._width, 24)
-    P(H.charButton, 1, "TOPRIGHT", -48, -15)
-    P(H.picker.older, 1, "TOPLEFT", 200, -15)
+    P(B.character, 1, "TOPLEFT", 106, -15); P(H.top, 1, "TOPLEFT", 0, 0)
     P(H.content, 1, "TOPLEFT", 0, 0)
-    eq(H.picker.older.label._points[1][2], 5)
+    steppers()
 end)
 
 test("the history window is drawn in art with the plain board stepping aside, and the chart panel too", function()
@@ -1056,15 +1051,15 @@ test("the history window is drawn in art with the plain board stepping aside, an
     eq(f._backdrop.edgeSize, 32); eq(f._backdrop.insets.left, 8)
     eq(#H.boardPlain, 3)
     for _, t in ipairs(H.boardPlain) do eq(t._alpha, 0) end
-    local chart = rawget(H.content, "_art").chart
+    local chart = rawget(H.body, "_art").chart
     eq(#chart, 1 + 8)
     pointIs(chart[1], 1, "TOPLEFT", H.chartPanel, "TOPLEFT", 3, -3)
-    eq(H.chartPanel._width, 796); eq(H.chartPanel._height, 209)
-    P(H.chartPanel, 1, "TOPLEFT", 12, -85)
+    eq(H.chartPanel._width, 796); eq(H.chartPanel._height, 176)
+    P(H.chartPanel, 1, "TOPLEFT", 12, -119)
     ns.Theme:SetTheme("blizzard")
     for _, t in ipairs(H.boardPlain) do eq(t._alpha, 0) end
     eq(f._backdrop, nil)
-    chart = rawget(H.content, "_art").chart
+    chart = rawget(H.body, "_art").chart
     local shown = 0
     for _, t in ipairs(chart) do if t:IsShown() then shown = shown + 1 end end
     eq(shown, 10, "the fill and a 9-slice")
@@ -1101,11 +1096,12 @@ test("the tabs draw their faces by state, and their contents move by the art's s
     end
 end)
 
-test("the buttons: share, delete on and off, older and newer, the dropdowns and the segments", function()
+test("the buttons: share, export, delete on and off, older and newer, the dropdowns and the segments", function()
     local ns, H = historyOf("classic", 2)
     eq(H.selected.current, false)
     local d = H.deleteButton
     eq(rawget(H.shareButton, "_art").face.path, "controls.artButton"); colorIs(H.shareButton.label, "ffd100")
+    eq(rawget(H.bar.export, "_art").face.path, "controls.artButton"); colorIs(H.bar.export.label, "ffd100")
     eq(rawget(d, "_art").face.path, "controls.artButton"); eq(d._alpha, 1); colorIs(d.label, "ffd100")
     eq(d.label._points[1][1], "CENTER"); eq(d.label._justify, "CENTER")
     d:GetScript("OnEnter")(d); d:GetScript("OnLeave")(d)
@@ -1115,11 +1111,11 @@ test("the buttons: share, delete on and off, older and newer, the dropdowns and 
     eq(rawget(d, "_art").face.path, "controls.artButtonOff"); eq(d._alpha, 1, "alpha stays")
     colorIs(d.label, "8a8a8a"); eq(d:IsEnabled(), false)
     -- Older and newer, and the dropdowns, with the triangle among the plain.
-    eq(rawget(H.picker.older, "_art").face.path, "controls.artStepLeft")
-    eq(rawget(H.picker.newer, "_art").face.path, "controls.artStepRight")
-    eq(#H.picker.older.plain, 3); eq(H.picker.older.plain[3]._alpha, 0)
-    colorIs(H.picker.older.label, "ffd100")
-    for _, b in ipairs({ H.charButton, H.picker.button }) do
+    eq(rawget(H.bar.older, "_art").face.path, "controls.artStepLeft")
+    eq(rawget(H.bar.newer, "_art").face.path, "controls.artStepRight")
+    eq(#H.bar.older.plain, 3); eq(H.bar.older.plain[3]._alpha, 0)
+    colorIs(H.bar.older.label, "ffd100")
+    for _, b in ipairs({ H.bar.character, H.bar.range, H.bar.what }) do
         eq(rawget(b, "_art").face.path, "controls.artDropdown"); eq(#b.plain, 3); eq(b.plain[3]._alpha, 0)
     end
     -- Segments by state.
@@ -1134,7 +1130,7 @@ test("the buttons: share, delete on and off, older and newer, the dropdowns and 
 
     -- Blizzard's own labels.
     ns.Theme:SetTheme("blizzard")
-    colorIs(H.shareButton.label, "ffd100"); colorIs(H.picker.older.label, "ffffff"); colorIs(mode.total.label, "ffffff")
+    colorIs(H.shareButton.label, "ffd100"); colorIs(H.bar.older.label, "ffffff"); colorIs(mode.total.label, "ffffff")
     colorIs(mode.hour.label, "a9a9a9")
     colorIs(d.label, "8a8a8a")
     eq(rawget(d, "_art").face.path, "controls.artButtonOff")
@@ -1146,7 +1142,7 @@ test("the buttons: share, delete on and off, older and newer, the dropdowns and 
     eq(d._alpha, 0.45, "the plain delete button dims")
     for _, t in ipairs(rawget(d, "_art").face) do eq(t:IsShown(), false) end
     colorIs(d.label, "9db3a7"); colorIs(mode.hour.label, "9db3a7"); colorIs(mode.total.label, "ffffff")
-    eq(H.picker.older.plain[3]._alpha, 1)
+    eq(H.bar.older.plain[3]._alpha, 1)
     local c = H.shareButton.label._textColor
     ok(c == nil or c[1] ~= 1 or c[2] ~= 0xd1 / 255, "the share label's own color is back")
     ns.Theme:SetTheme("classic")

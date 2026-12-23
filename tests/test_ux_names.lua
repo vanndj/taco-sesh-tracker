@@ -1,4 +1,4 @@
--- One name per session: the picker, left column, chart hover, share text and export.
+-- One name per session: the "Showing" line, left column, chart hover, share text and export.
 local DAY = 86400
 
 local function text(fs) return plain(fs:GetText()) end
@@ -86,48 +86,72 @@ local function opened(build)
     return ns, H
 end
 
-test("the picker says it is a session, and when it started", function()
+test("the session step says it is a session, and when it started", function()
     local _, H = opened(evening)
-    eq(text(H.picker.label), "Session: Today 20:11, Alterac Valley x3, 1h 34m")
-    eq(H.picker.button.full, nil)
+    local step = H.bar.steps.session
+    eq(text(step.label), "Session: today 20:11, Alterac Valley x3, 1h 34m")
+    eq(step.full, nil); eq(step.label:IsTruncated(), false)
 end)
 
 test("the open list has the start time without the prefix", function()
     local ns, H = opened(evening)
     local menu = mock.installMenu()
-    H.picker.button:Click()
+    H.bar.steps.session.pick:Click()
     local row = plain(menu.entries[2].text)
     ok(row:find("Today 20:11", 1, true) and row:find("Alterac Valley x3", 1, true), row)
     ok(not row:find("Session:", 1, true), row)
 end)
 
-test("a name that doesn't fit is shortened first, and is whole on hover", function()
-    local _, H = opened(function(ns)
+local FIRST = "Blackrock Depths of Very Great Length Under the Burning Mountain of the Dark Iron"
+local SECOND = "Lower Blackrock Spire and Far Beyond the Uppermost Halls of the Black Dragonflight"
+
+test("a name that doesn't fit is cut in the line, and is whole on hover, in every theme", function()
+    local ns, H = opened(function(ns)
         local s = evening(ns)
-        s.runs = { run(ns, "Blackrock Depths of Great Length", "dungeon", 2000), run(ns, "Lower Blackrock Spire and Beyond", "dungeon", 2000) }
+        s.runs = { run(ns, FIRST, "dungeon", 2000), run(ns, SECOND, "dungeon", 2000) }
         return s
     end)
-    local shown = text(H.picker.label)
-    ok(shown:find("^Session: Today 20:11, Black.-%.%.%., 1h 34m$"), shown)
-    ok(H.picker.label:GetStringWidth() <= H.picker.label._width, "still too wide")
-    has(hover(H.picker.button), "Blackrock Depths of Great Length + Lower Blackrock Spire and Beyond")
+    local title = FIRST .. " + " .. SECOND
+    for _, theme in ipairs(ns.Theme:List()) do
+        ns.Theme:SetTheme(theme.key)
+        local step, key = H.bar.steps.session, theme.key
+        ok(step.label:IsTruncated(), key .. ": long enough to be cut")
+        ok(step.label._width + 16 == step._width, key .. ": the label stays in the step")
+        has(hover(step), "Session: today 20:11, " .. title); has(hover(step), title .. ", 1h 34m")
+        ok(step._points[1][2] + step._width + 19 <= H.bar.older._points[1][2], key .. ": the step ends before Older")
+        if H.record.title:GetStringWidth() > 2 * H.record.title._width then has(hover(H.record.host), title) end
+        for tab, b in pairs(H.tabs) do ok(b.value:GetStringWidth() <= b.value._width, key .. ": the " .. tab .. " tab") end
+        local cards = 0
+        for _, row in ipairs(H.runs.rows) do
+            if row:IsVisible() and row.item.entry then
+                cards = cards + 1
+                ok(row.label._points[1][2] + row.label._width <= row.value._points[1][2], key .. ": the card's name")
+                has(hover(row), row.item.entry.record.name)
+            end
+        end
+        eq(cards, 2, key)
+    end
 end)
 
-test("the count stays when the name is shortened", function()
+test("the count of a long place is whole on hover", function()
+    local long = "The Temple of the Very Long Name Beneath the Deep Green Swamp of Endless Sorrows"
     local _, H = opened(function(ns)
-        local long = "The Temple of the Very Long Name Beneath the Deep Green Swamp"
         local s = evening(ns)
         s.runs = { run(ns, long, "dungeon", 2000), run(ns, long, "dungeon", 2000), run(ns, long, "dungeon", 1000) }
         return s
     end)
-    ok(text(H.picker.label):find("%.%.%. x3, 1h 34m$"), text(H.picker.label))
+    local step = H.bar.steps.session
+    ok(step.label:IsTruncated()); has(hover(step), long .. " x3, 1h 34m")
 end)
 
-test("the picker leaves room for the character button", function()
+test("the steps leave room for Older and Newer, and the top row for Export", function()
     local _, H = opened(evening)
-    local b = H.picker.newer
-    local right = b._points[1][2] + b._width
-    ok(right + 4 <= 820 - 48 - H.charButton._width, "newer ends at " .. right)
+    local b = H.bar
+    local pick = b.steps.session.pick
+    ok(pick._points[1][2] + pick._width <= b.older._points[1][2], "the steps end at " .. (pick._points[1][2] + pick._width))
+    ok(b.older._points[1][2] + b.older._width <= b.newer._points[1][2]); ok(b.newer._points[1][2] + b.newer._width <= 780)
+    ok(b.character._points[1][2] + b.character._width < b.range._points[1][2]); ok(b.range._points[1][2] + b.range._width < b.what._points[1][2])
+    ok(b.what._points[1][2] + b.what._width < b.export._points[1][2])
 end)
 
 test("the left column, chart hover, share text and export use the same name", function()
@@ -142,18 +166,6 @@ test("the left column, chart hover, share text and export use the same name", fu
     has(table.concat(out.lines, "\n"), "\tAlterac Valley x3\t")
 end)
 
-test("a long character name leaves the picker's text whole enough to read", function()
-    local ns = boot(function(m) m.playerName = "Bramblewick Longbottom-Thistlewood" end)
-    mock.clock = mock.clock - tonumber(date("%H", mock.clock)) * 3600 + 23 * 3600
-    ns.char.sessions[1] = evening(ns)
-    ns.char.sessions[1].start = mock.clock - 9 * DAY
-    local H = ns.History; H:Toggle(); H:Select(2)
-    local shown = text(H.picker.label)
-    ok(H.picker.label:GetStringWidth() <= H.picker.label._width, "too wide: " .. shown)
-    ok(shown:find("%.%.%. x3, 1h 34m$"), shown)
-    has(hover(H.picker.button), "Session: ")
-end)
-
 local function longNamed(daysAgo)
     local ns = boot(function(m) m.playerName = "Bramblewick Longbottom-Thistlewood" end)
     mock.clock = mock.clock - tonumber(date("%H", mock.clock)) * 3600 + 23 * 3600
@@ -162,26 +174,41 @@ local function longNamed(daysAgo)
     return ns, ns.History
 end
 
-test("on a two-digit day the weekday goes too", function()
-    local ns, H = longNamed(20)
+test("a long character name stays in its dropdown, and the session step stays whole", function()
+    local ns, H = longNamed(9)
     H:Toggle(); H:Select(2)
-    local shown = text(H.picker.label)
-    ok(H.picker.label:GetStringWidth() <= H.picker.label._width, "too wide: " .. shown)
-    local t = ns.char.sessions[1].start
-    ok(shown:find("^" .. date("%b ", t) .. tonumber(date("%d", t)) .. " ") and shown:find(", 1h 34m$"), shown)
+    for _, theme in ipairs(ns.Theme:List()) do
+        ns.Theme:SetTheme(theme.key)
+        local c, step = H.bar.character, H.bar.steps.session
+        ok(c._width <= 194, theme.key .. ": the dropdown is " .. c._width)
+        has(hover(c), "Bramblewick Longbottom-Thistlewood  Level 20")
+        eq(step.label:IsTruncated(), false, theme.key); ok(text(step.label):find("^Session: .+, Alterac Valley x3, 1h 34m$"), text(step.label))
+    end
 end)
 
-test("with all characters the prefix still goes when the client measures a cut text as cut", function()
+test("an older session is told by its day and time", function()
+    local ns, H = longNamed(20)
+    H:Toggle(); H:Select(2)
+    local label = H.bar.steps.session.label
+    ok(label:GetStringWidth() <= label._width, "too wide: " .. text(label))
+    local e = H.selected
+    eq(text(label), "Session: " .. ns.HistoryData.When(e) .. ", Alterac Valley x3, 1h 34m")
+    local t = ns.char.sessions[1].start
+    ok(text(label):find(date("%b ", t) .. tonumber(date("%d", t)) .. " ", 1, true), text(label))
+end)
+
+test("with all characters the name gives way, also when the client measures a cut text as cut", function()
     local ns, H = longNamed(20)
     TacoSeshDB.characters["Alt-Stormrage"] = { class = "MAGE", level = 10, sessions = {} }
     H:Toggle()
-    local label = H.picker.label
+    local label = H.bar.steps.session.label
     local measure = label.GetStringWidth
     label.GetStringWidth = function(self)
         local w = measure(self)
         if (self._width or 0) > 0 then return math.min(w, self._width) end
         return w
     end
-    H:SetCharacter("*"); H:PickSession(ns.char.sessions[1])
+    H:SetCharacter("*"); H:SelectEntry(H:View().byRecord[ns.char.sessions[1]])
     ok(measure(label) <= label._width, "too wide: " .. text(label))
+    ok(text(label):find("^Bramble.*Alterac Valley x3, 1h 34m$"), text(label))
 end)

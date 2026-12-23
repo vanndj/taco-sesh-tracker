@@ -216,7 +216,7 @@ end
 local function breakdown(ns)
     local e = { record = current(ns), session = current(ns), kind = "session", current = true }
     local out, tips = {}, {}
-    for _, row in ipairs(ns.HistoryData.Breakdown(e, { tab = "gold" }, 60)) do
+    for _, row in ipairs(ns.HistorySubject.Breakdown(ns.HistorySubject.Of(nil, e), { tab = "gold" }, 60)) do
         out[#out + 1] = plain(table.concat({ row.text or "", row.value or "", row.rate or "" }, " | "))
         tips[#tips + 1] = row.tip and table.concat(row.tip, " ") or ""
     end

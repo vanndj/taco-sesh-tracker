@@ -241,7 +241,7 @@ test("one character or all of them, as history has it", function()
     export()
     eq(#rows(ns), 3); eq(ns.ExportBox.box.info:GetText(), "Vann, all time")
     ns.History:Toggle(); ns.History:SetCharacter(ns.HistoryFilter.ALL)
-    ns.History.chart.export:Click()
+    ns.History.bar.export:Click()
     local list = rows(ns)
     eq(#list, 4); eq(list[2].Character, "Bramblewick Longbottom-Thistlewood"); eq(list[3].Character, "Vann")
     eq(ns.ExportBox.box.info:GetText(), "All 2 characters, all time"); has(note(ns), "4 sessions.")
@@ -328,7 +328,7 @@ test("it is made on a click or the command, not when history refreshes", functio
     ns.Export.Collect = function(...) made = made + 1; return collect(...) end
     ns.History:Toggle(); Tick(5); ns.History:Refresh()
     eq(made, 0)
-    ns.History.chart.export:Click(); Tick(5); ns.History:Refresh()
+    ns.History.bar.export:Click(); Tick(5); ns.History:Refresh()
     eq(made, 1)
 end)
 
@@ -540,14 +540,20 @@ test("every theme lays the box out, also while it is open", function()
     ok(seen > 10, "expected every theme")
 end)
 
-test("the Export button stays beside the switches, whether the filter strip is open or not", function()
+test("the Export button stays at the end of the top row, whatever is picked there", function()
     local ns = start(two)
     ns.History:Toggle()
-    local chart = ns.History.chart
-    local x = chart.export._points[1][2]
-    ok(chart.filter.open._points[1][2] + 54 <= x)
-    ns.History:OpenFilter()
-    eq(chart.export:IsVisible(), true); eq(chart.export._points[1][2], x)
+    local bar = ns.History.bar
+    local x = bar.export._points[1][2]
+    local function stays()
+        eq(bar.export:IsVisible(), true); eq(bar.export._points[1][2], x)
+        if bar.clear:IsVisible() then ok(bar.clear._points[1][2] + bar.clear._width <= x, "Clear filter reaches into Export") end
+    end
+    stays()
+    ns.History:GoRange(); stays()
+    ns.History:SetRange("month"); eq(bar.clear:IsVisible(), true); stays()
+    ns.History:SetWhat("dungeon"); stays()
+    ns.History:SetCharacter(ns.HistoryFilter.ALL); stays()
 end)
 
 test("/taco help lists /taco export", function()

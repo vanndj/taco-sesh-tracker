@@ -313,7 +313,7 @@ test("damaged zones never stop a login, a close or the archive", function()
         ns.ready = false; ns = relog(0); quiet(); Tick(700); enter(); Tick(10); leave(); Tick(700)
         ns.Session.HISTORY_CAP = 1; ns.Session:NewSession(); Tick(60); ns.Session:NewSession()
         eq(#ns.char.sessions, 1); adds(ns, ns.char.sessions[1]); eq(ns.Totals.ForCharacter(ns.char).sessions, 3, "case " .. i)
-        ns.History:Toggle(); ns.History:OpenFilter(); ns.History.pages.zonetotals:Click(); ns.History:Select(2); ns.History.pages.zones:Click()
+        ns.History:Toggle(); ns.History:GoRange(); ns.History.pages.zones:Click(); ns.History:Select(2); ns.History.pages.zones:Click()
     end
 end)
 

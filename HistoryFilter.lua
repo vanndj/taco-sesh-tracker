@@ -2,7 +2,7 @@
 -- a type of run or one place. It picks the records and works out the totals; pure functions, and
 -- nothing here changes a saved record.
 --
--- A filter is { range = "all", "today", "week" or "month", kind = nil or a run's kind, place = nil
+-- A filter is { range = "all", "today", "week" or "month", back = how many such ranges ago (nil: now), kind = nil or a run's kind, place = nil
 -- or a place as from HistoryData.Place }. A session counts on the day it started, and its runs with it.
 --
 -- The window redraws every second, so a view (F.View) is kept until something in it changes. Its
@@ -43,17 +43,54 @@ function F.New() return { range = "all" } end
 
 function F.Active(filter) return filter.range ~= "all" or filter.kind ~= nil end
 
--- The first and last day of a range, as in Totals.Day; nothing for all time. Counted from around
--- noon, so a clock change can't skip a day.
-function F.Days(range)
-    local days = tableOf(find(F.RANGES, range)).days
+-- Around noon of the first and last day of a filter, so a clock change can't skip a day; nothing for all time.
+local function noons(filter)
+    local days = tableOf(find(F.RANGES, filter.range)).days
     if not days then return nil, nil end
     local now = time()
     local noon = now + (12 - tonumber(date("%H", now))) * 3600
-    return T.Day(noon - (days - 1) * 86400), T.Day(now)
+    local last = noon - (filter.back or 0) * days * 86400
+    return last - (days - 1) * 86400, last, days
 end
 
-function F.RangeText(filter) return find(F.RANGES, filter.range).text end
+-- The first and last day of a filter, as in Totals.Day; nothing for all time.
+function F.Days(filter)
+    local first, last = noons(filter)
+    return T.Day(first), T.Day(last)
+end
+
+-- "7 days"; for an earlier range its dates: "Dec 9 - 15", or "Yesterday" and "Sat, Dec 20" for a day.
+function F.RangeText(filter)
+    local back = filter.back or 0
+    local first, last, days = noons(filter)
+    if not first or back == 0 then return find(F.RANGES, filter.range).text end
+    if days == 1 then return back == 1 and "Yesterday" or date("%a, ", last) .. D.MonthDay(last) end
+    return D.MonthDay(first) .. " - " .. (date("%b", first) == date("%b", last) and tostring(tonumber(date("%d", last))) or D.MonthDay(last))
+end
+
+-- The time of the same length before a filter's, in a sentence: "the 7 days before".
+function F.BeforeText(filter)
+    local days = find(F.RANGES, filter.range).days
+    return days == 1 and "the day before" or "the " .. days .. " days before"
+end
+
+-- Whether the characters of a view have anything from before its first day.
+function F.HasOlder(v)
+    if not v.from then return false end
+    for _, c in ipairs(v.chars) do
+        for _, e in ipairs(v.own[c.key]) do
+            local day = e.kind == "session" and T.DayOf(e.record)
+            if day and day ~= T.NO_DAY and day < v.from then return true end
+        end
+        for day in pairs(tableOf(tableOf(c.char.archive).days)) do
+            if type(day) == "string" and day ~= T.NO_DAY and day < v.from then return true end
+        end
+    end
+    return false
+end
+
+-- "dungeon", of a filter's kind.
+function F.KindName(kind) return find(F.KINDS, kind).name end
 
 -- "Everything", "All raids", "Deadmines".
 function F.WhatText(filter)
@@ -78,8 +115,8 @@ end
 -- Everything that decides which records are in a view, as a list to compare.
 local function signature(spec)
     local filter, own = spec.filter, ns.char
-    local from, to = F.Days(filter.range)
-    local sig = { spec.all or false, spec.key or false, filter.range, filter.kind or false, filter.place or false, from or false, to or false,
+    local from, to = F.Days(filter)
+    local sig = { spec.all or false, spec.key or false, filter.range, filter.back or 0, filter.kind or false, filter.place or false, from or false, to or false,
         T.Day(time()) or false } -- "Today" turns into "Yesterday"
     local function add(key, char)
         local sessions = tableOf(char.sessions)
@@ -122,9 +159,9 @@ end
 
 local function build(spec, sig)
     local filter = spec.filter
-    local v = { signature = sig, all = spec.all, filter = filter, chars = {}, own = {}, blocks = {}, entries = {}, sessions = {},
-        byRecord = {}, position = {}, cache = {} }
-    v.from, v.to = F.Days(filter.range)
+    local v = { signature = sig, all = spec.all, filter = filter, chars = {}, own = {}, blocks = {}, entries = {}, sessions = {}, runs = {},
+        key = spec.key, unit = filter.kind and "run" or "session", byRecord = {}, position = {}, cache = {} }
+    v.from, v.to = F.Days(filter)
     local characters = tableOf(ns.db and ns.db.characters)
     local order = {}
     for _, c in ipairs(D.Characters(characters)) do
@@ -177,12 +214,16 @@ local function build(spec, sig)
                 v.position[e.record] = #v.sessions
             end
         end
+        -- Runs are saved oldest first inside their session.
+        for i = #(taken or {}), 2, -1 do v.runs[#v.runs + 1] = taken[i] end
     end
     return v
 end
 
 -- The records the window covers:
---   entries: as from HistoryData.Entries, only what fits the filter; sessions: the sessions among them
+--   entries: as from HistoryData.Entries, only what fits the filter; sessions: the sessions among them;
+--     runs: the runs among them, newest first
+--   unit: "run" when a type or place is picked, else "session": what the filter is about
 --   byRecord, position: a record's entry, and a session's place in `sessions`
 --   own[key]: all entries of a character, whatever the filter: what "your usual" is about
 --   any: whether these characters have any session at all, kept or archived, whatever the filter
@@ -209,9 +250,9 @@ end
 -- HistoryData.Pool for a view.
 function F.Pool(v, q)
     local c, key = v.cache.pool, liveKey(v, q)
-    if not c or c.key ~= key or c.session ~= q.session then
-        c = { key = key, session = q.session }
-        c.bars, c.total, c.earned = D.Pool(q.session and v.blocks[q.session] or v.entries, q)
+    if not c or c.key ~= key then
+        c = { key = key }
+        c.bars, c.total, c.earned = D.Pool(v.entries, q)
         v.cache.pool = c
     end
     return c.bars, c.total, c.earned
@@ -227,17 +268,17 @@ function F.Peers(v, e, q)
     return c.list
 end
 
--- The factions of a view, and with `totals` also those only the archive knows. With a type or a
--- place, those of its runs: the rest of their sessions isn't in the totals.
-function F.Factions(v, totals)
+-- The factions of a view, those only the archive knows included. With a type or a place, those of its
+-- runs: the rest of their sessions isn't in the totals.
+function F.Factions(v)
     local parts = {}
     for _, e in ipairs(v.live or {}) do
         for id, f in pairs(e.record.stats.rep) do parts[#parts + 1] = f.net ~= 0 and id or 0 end
     end
-    local key = table.concat(parts, "|") .. (totals and "+" or "")
+    local key = table.concat(parts, "|")
     local c = v.cache.factions
     if not c or c.key ~= key then
-        local entries = totals and { { record = { stats = totals.stats } } } or {}
+        local entries = { { record = { stats = F.Totals(v).stats } } }
         for _, e in ipairs(v.entries) do
             if e.kind == "run" or not v.filter.kind then entries[#entries + 1] = e end
         end
@@ -253,21 +294,53 @@ end
 -- The totals of a list of records, whatever their days.
 local function sumOf(records) return T.ForCharacter({ sessions = records }) end
 
-local function closedTotals(v)
-    local c = { parts = {}, archived = 0, archivedRuns = 0, runs = 0, bySession = 0 }
-    for _, x in ipairs(v.chars) do
-        c.archived = c.archived + T.ForCharacter({ archive = x.char.archive }, v.from, v.to).sessions
+-- How many sessions of a view are in the archive.
+local function archivedCount(v)
+    if not v.cache.archived then
+        local n = 0
+        for _, x in ipairs(v.chars) do
+            if type(x.char.archive) == "table" then n = n + T.ForCharacter({ archive = x.char.archive }, v.from, v.to).sessions end
+        end
+        v.cache.archived = n
     end
+    return v.cache.archived
+end
+
+-- How many runs a list has, newest first. A match split over several counts once, when they are all in the list;
+-- the part that is "split" can be the one before the end or what came after it. See take in HistorySubject.
+local function countRuns(list)
+    local n, open, seen = 0, {}, {}
+    for i = #list, 1, -1 do
+        local r, char = list[i].record, list[i].char or ""
+        local match = r.kind == "battleground"
+        if match and r.result == "split" then
+            if not open[char] and not (r.partial and seen[char]) then open[char], n = true, n + 1 end
+        else
+            if not (match and open[char]) then n = n + 1 end
+            if match then open[char], seen[char] = nil, true end
+        end
+    end
+    return n
+end
+
+-- How many sessions, or runs, a view covers: as in F.Totals, without adding anything up.
+function F.Count(v)
+    if not v.filter.kind then return #v.sessions + archivedCount(v) end
+    return countRuns(v.runs)
+end
+
+local function closedTotals(v)
+    local c = { parts = {}, archived = archivedCount(v), archivedRuns = 0, runs = 0, bySession = 0 }
     if v.filter.kind then
         local records = {}
         for _, e in ipairs(v.entries) do
             if e.kind == "session" then
                 c.bySession = c.bySession + 1
             else
-                if e.record.result ~= "split" then c.runs = c.runs + 1 end -- it counts for the run it ended in
                 if not (v.live and e.session == v.live[1].record) then records[#records + 1] = e.record end
             end
         end
+        c.runs = countRuns(v.runs)
         c.parts[1] = sumOf(records)
         for _, x in ipairs(v.chars) do
             for _, p in pairs(tableOf(tableOf(x.char.archive).places)) do
@@ -305,129 +378,30 @@ function F.Totals(v)
     return total
 end
 
--- Where a stat's amount is in a counter set, for Totals.Known.
-local PATHS = {
-    xp = { "xp.kill", "xp.quest", "xp.other" }, gold = { "gold.loot", "gold.vendor", "gold.quest" },
-    honor = { "honor" }, loot = { "loot.count" }, jumps = { "jumps" },
-}
-
--- In how many sessions or runs all of `paths` were recorded, and their active time.
-local function known(total, paths)
-    local n, active = total.sessions, total.active
-    for _, path in ipairs(paths or {}) do
-        local sessions, seconds = T.Known(total, path)
-        if sessions < n then n, active = sessions, seconds end
-    end
-    return n, active
-end
-
-local function unitOf(total) return total.runs and "run" or "session" end
-
-local function countText(total)
-    return plural(total.runs or total.sessions, unitOf(total))
-end
-
--- The rate the strip shows, worked out like "your usual" (HistoryData.Usual): over the active time
--- of only the sessions, or with a type or place the runs, that earned the stat. Returns their number,
--- amount and active time; nil when an archived day holds the stat for several sessions, which doesn't
--- tell which of them earned it.
-local function earners(v, q)
-    local count, sum, active = 0, 0, 0
-    local function take(amount, seconds)
-        if amount == 0 or not Stats.PerHour(amount, seconds) then return false end
-        sum, active = sum + amount, active + seconds
-        return true
-    end
-    local kind = v.filter.kind and "run" or "session"
+-- The archived days in a view's range, as saved (see Totals.lua). A type or place has none: the archive
+-- only counts its runs.
+function F.ArchivedDays(v)
     local list = {}
-    for _, e in ipairs(v.entries) do
-        if e.kind == kind then list[#list + 1] = e end
-    end
-    -- Oldest first: a match split over two runs counts once, for the run it ended in, when either earned it.
-    if v.filter.kind then table.sort(list, function(x, y) return D.Start(x) < D.Start(y) end) end
-    local carried = {} -- by character: an earlier part of the match earned it
-    for _, e in ipairs(list) do
-        local earned = take(D.Amount(e.record.stats, q.tab, q.faction), Stats.Active(e.record))
-        local match = e.kind == "run" and e.record.kind == "battleground"
-        if match and e.record.result == "split" then
-            carried[e.char] = carried[e.char] or earned
-        else
-            if earned or match and e.record.partial and carried[e.char] then count = count + 1 end
-            if match then carried[e.char] = false end
+    for _, c in ipairs(v.filter.kind and {} or v.chars) do
+        for day, total in pairs(tableOf(tableOf(c.char.archive).days)) do
+            if type(total) == "table" and (not v.from or day ~= T.NO_DAY and day >= v.from and day <= v.to) then list[#list + 1] = total end
         end
     end
-    if v.filter.kind then return count, sum, active end -- the archive's runs have no amounts
-    for _, x in ipairs(v.chars) do
-        for day, total in pairs(tableOf(tableOf(x.char.archive).days)) do
-            if type(total) == "table" and (not v.from or day ~= T.NO_DAY and day >= v.from and day <= v.to) then
-                -- Read as saved (Totals.lua repairs it at login): the strip is redrawn every second.
-                local faction = q.tab == "rep" and tableOf(total.rep)[q.faction]
-                local amount = faction and faction.net or 0
-                for _, path in ipairs(PATHS[q.tab] or {}) do amount = amount + (tableOf(total.counts)[path] or 0) end
-                -- A faction that nets to nothing over a day can still have been earned in one of its sessions.
-                if total.sessions == 1 then
-                    if take(amount, total.active) then count = count + 1 end
-                elseif amount ~= 0 or faction then
-                    return nil
-                end
+    return list
+end
+
+-- The archives of a view's characters with only the places that fit its filter, for HistoryData.WinRates.
+function F.ArchivedPlaces(v)
+    local filter, places = v.filter, {}
+    for _, c in ipairs(v.chars) do
+        for _, p in pairs(tableOf(tableOf(c.char.archive).places)) do
+            if type(p) == "table" and (not filter.kind or filter.place and D.SamePlace(filter.place, p) or not filter.place and D.KindOf(p) == filter.kind) then
+                places[#places + 1] = p
             end
         end
     end
-    return count, sum, active
+    return { { places = places } }
 end
-
--- The parts of the line, and the all-play rate when the line shows the other one.
-local function lineParts(v, total, q)
-    local grey = D.GREY
-    local n = D.Amount(total.stats, q.tab, q.faction)
-    local sessions, active = known(total, PATHS[q.tab])
-    local parts = { played = Format.Duration(total.played) .. grey .. " played|r", count = countText(total) }
-    if total.sessions > 0 and sessions == 0 then
-        parts.amount = grey .. D.TEXT[q.tab].name .. " not recorded|r"
-    elseif n == 0 then
-        parts.amount = grey .. "No " .. D.TEXT[q.tab].none .. "|r"
-    else
-        local faction = q.tab == "rep" and total.stats.rep[q.faction]
-        local amount = D.Full(q.tab, n) .. " " .. grey
-        parts.amount = amount .. (faction and faction.name or D.TEXT[q.tab].unit) .. "|r"
-        if faction then parts.short = amount .. "rep|r" end
-        local all = Stats.PerHour(n, active)
-        local count, sum, time = earners(v, q)
-        local of = total.runs or total.sessions
-        if count and count > 0 and count < of then
-            parts.rate = D.Full(q.tab, Stats.PerHour(sum, time)) .. grey .. "/hr in " .. Format.Number(count) .. " of " .. countText(total) .. "|r"
-            parts.count, parts.other = nil, all
-        elseif count and count > 0 then
-            parts.rate = D.Full(q.tab, Stats.PerHour(sum, time)) .. grey .. "/hr|r"
-        elseif all then
-            -- Unknown who earned it, or only too little play to give a rate of their own.
-            parts.rate = D.Full(q.tab, all) .. grey .. "/hr over all play|r"
-            parts.unknown = not count
-        end
-    end
-    return parts
-end
-
-local function join(parts)
-    local list = {}
-    for _, key in ipairs({ "amount", "rate", "played", "count" }) do list[#list + 1] = parts[key] end
-    return table.concat(list, "   ")
-end
-
--- The line of totals in the window's filter strip. With `fits(text)`, it gives up the time played,
--- then the count, then the faction's name until it fits.
-function F.Line(v, total, q, fits)
-    local parts = lineParts(v, total, q)
-    local text = join(parts)
-    for _, drop in ipairs({ "played", "count", "amount" }) do
-        if not fits or fits(text) then break end
-        parts[drop] = drop == "amount" and (parts.short or parts.amount) or nil
-        text = join(parts)
-    end
-    return text
-end
-
-local MAIL = "Mail can include gold sent between your own characters."
 
 -- What the totals leave out or can't show as bars.
 function F.Notes(v, total)
@@ -441,113 +415,9 @@ function F.Notes(v, total)
             end
         end
     elseif total.archived > 0 then
-        notes[1] = plural(total.archived, "archived session") .. ": in these totals, but without bars."
+        notes[1] = plural(total.archived, "archived session") .. ": in the amounts, but not in the rates or the bars."
     end
     return notes
-end
-
--- The tooltip of that line.
-function F.LineTip(v, total, q)
-    local lines = { (v.all and "All characters, " or "") .. F.RangeText(v.filter):lower():gsub("^%l", string.upper)
-        .. (v.filter.kind and ", " .. F.WhatText(v.filter) or ""), F.Line(v, total, q) }
-    local parts = lineParts(v, total, q)
-    if parts.other then lines[#lines + 1] = "Over all play: " .. D.Full(q.tab, parts.other) .. "/hr" end
-    if parts.unknown then lines[#lines + 1] = "The archive doesn't tell which sessions earned it, so the rate is over all play." end
-    for _, note in ipairs(F.Notes(v, total)) do lines[#lines + 1] = note end
-    if v.all and q.tab == "gold" then lines[#lines + 1] = MAIL end
-    lines[#lines + 1] = "A session counts on the day it started, even past midnight."
-    return lines
-end
-
--- Rows of the middle column's totals page, in the form of HistoryData.Breakdown.
-function F.TotalsPage(v, total, q)
-    local st, tab, rows = total.stats, q.tab, {}
-    local function head(text, value) rows[#rows + 1] = { head = true, text = text, value = value } end
-    local function note(text) rows[#rows + 1] = { note = true, tall = true, text = text } end
-    local function hourly(n, active, key)
-        local rate = Stats.PerHour(n, active)
-        return rate and D.Full(key, rate) .. "/hr" or Format.NONE
-    end
-    -- For a figure that fewer than all of them recorded.
-    local function partly(sessions)
-        if sessions >= total.sessions then return end
-        -- A match split over two sessions is one run in two records.
-        rows[#rows + 1] = { note = true, text = total.runs and total.runs ~= total.sessions and "Not recorded in all of these runs."
-            or "Recorded in " .. sessions .. " of " .. plural(total.sessions, unitOf(total)) .. "." }
-    end
-    -- A figure with its rate over the time it was recorded in, and how much of it that is.
-    local function figure(text, n, paths, key, tip)
-        local sessions, active = known(total, paths)
-        if sessions == 0 and total.sessions > 0 then
-            rows[#rows + 1] = { text = text, value = D.GREY .. "not recorded|r" }
-            return
-        end
-        rows[#rows + 1] = { text = text, value = D.Full(key, n), rate = hourly(n, active, key), tip = tip }
-        partly(sessions)
-    end
-
-    head(F.RangeText(v.filter), countText(total))
-    rows[#rows + 1] = { text = "Played", value = Format.Duration(total.played), wide = true }
-    if (total.away or 0) >= 60 then
-        rows[#rows + 1] = { text = "Away", value = Format.Duration(total.away), wide = true }
-        partly(T.Known(total, "away"))
-    end
-    if total.runs then rows[#rows + 1] = { text = "In sessions", value = Format.Number(total.bySession), wide = true } end
-    for _, text in ipairs(F.Notes(v, total)) do note(text) end
-    note("Rates here are over all play.")
-
-    local n = D.Amount(st, tab, q.faction)
-    if tab == "rep" then
-        head("Factions")
-        for _, f in ipairs(Stats.RepList(st)) do
-            rows[#rows + 1] = { text = f.name, value = D.Signed(tab, f.net), rate = hourly(f.net, total.active, tab), faction = f.id, on = f.id == q.faction }
-        end
-        if rows[#rows].head then rows[#rows + 1] = { note = true, text = "No reputation." } end
-    else
-        local parts = D.Parts(st, tab)
-        head(D.TEXT[tab].name)
-        figure("Total", n, PATHS[tab], tab)
-        if #parts > 1 and n ~= 0 then
-            local _, active = known(total, PATHS[tab])
-            for _, part in ipairs(parts) do
-                if part.amount ~= 0 then
-                    rows[#rows + 1] = { text = part.text, color = part.color, share = math.floor(part.amount / n * 100 + 0.5) .. "%",
-                        value = D.Full(tab, part.amount), rate = hourly(part.amount, active, tab) }
-                end
-            end
-        end
-    end
-    if tab == "gold" then
-        local g = st.gold
-        head("Not counted as earned")
-        if g.mail ~= 0 or v.all then figure("Mail", g.mail, { "gold.mail" }, tab) end
-        if v.all then note(MAIL) end
-        if g.other ~= 0 then figure("Other", g.other, { "gold.other" }, tab) end
-        if g.spent ~= 0 then
-            local repairs = g.repairs or 0
-            local apart = T.Known(total, "gold.repairs") >= total.sessions
-            if repairs ~= 0 or not apart then figure("Repairs", -repairs, { "gold.repairs" }, tab) end
-            if g.spent ~= repairs then
-                figure("Other spending", repairs - g.spent, { "gold.spent" }, tab)
-                if not apart then rows[#rows + 1] = { note = true, text = "Can include repairs from older " .. unitOf(total) .. "s." } end
-            end
-        end
-        rows[#rows + 1] = { text = "Net", value = D.Signed(tab, Stats.NetGold(st)), total = true }
-        figure("Farm value", total.farmValue or 0, { "farmValue" }, tab)
-        if ns.db.settings.showAuctionValue and total.farmValueAuction then
-            figure("Farm value (auction)", total.farmValueAuction, { "farmValueAuction" }, tab, D.AUCTION_TIP)
-        end
-    end
-
-    head("Also")
-    for _, key in ipairs(D.TABS) do
-        local amount = key ~= tab and key ~= "rep" and D.Amount(st, key) or 0
-        if amount ~= 0 then figure(D.TEXT[key].name, amount, PATHS[key], key) end
-    end
-    if st.kills > 0 then figure("Mobs killed", st.kills, { "kills" }, "xp") end
-    if st.honorKills > 0 then figure("Honorable kills", st.honorKills, { "honorKills" }, "xp") end
-    figure("Deaths", st.deaths or 0, { "deaths" }, "xp")
-    return rows
 end
 
 ---------------------------------------------------------------------------
@@ -557,6 +427,8 @@ end
 function F.EmptyReason(v, total)
     local filter = v.filter
     local range = find(F.RANGES, filter.range)
+    local during = (filter.back or 0) > 0 and "in " .. F.RangeText(filter) or range.during
+    if (filter.back or 0) > 0 and range.days == 1 then during = filter.back == 1 and "yesterday" or "on " .. F.RangeText(filter) end
     if filter.kind then
         local what = filter.place and D.PlaceLabel(filter.place) or find(F.KINDS, filter.kind).name
         if not v.from then
@@ -565,14 +437,14 @@ function F.EmptyReason(v, total)
             end
             return "No " .. what .. " runs" .. (v.all and " on any character" or "") .. " yet."
         end
-        return "No " .. what .. " runs " .. range.during .. "."
+        return "No " .. what .. " runs " .. during .. "."
             .. (total.archivedRuns > 0 and total.archived > 0 and " Older ones in the archive have no dates." or "")
     end
     if total.sessions > 0 then
         return "Only in the archive: the totals of " .. plural(total.sessions, "session") .. " are kept, but not a bar for each."
     end
-    if v.live and v.from then return "No sessions started " .. range.during .. ". The one you are playing began before that." end
-    return "No sessions " .. (range.during or "yet") .. "."
+    if v.live and v.from and (filter.back or 0) == 0 then return "No sessions started " .. during .. ". The one you are playing began before that." end
+    return "No sessions " .. (during or "yet") .. "."
 end
 
 -- The places that can be picked, by type: { kind (of F.KINDS), places = { { place, text } } }, only

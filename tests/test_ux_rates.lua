@@ -1,4 +1,4 @@
--- Gold per hour is gold earned everywhere, the filter strip's rate matches "your usual", and the
+-- Gold per hour is gold earned everywhere, the rate of a range matches "your usual", and the
 -- dashed usual line shows its value.
 local DAY = 86400
 
@@ -20,11 +20,13 @@ end
 
 local function open(ns, tab, sessions)
     for i, s in ipairs(sessions) do ns.char.sessions[i] = s end
-    ns.History:Toggle(); ns.History:SetTab(tab); ns.History:OpenFilter()
+    ns.History:Toggle(); ns.History:SetTab(tab); ns.History:GoRange()
     return ns.History
 end
 
-local function line(H) return text(H.bar.line.text) end
+local function count(H) return text(H.bar.steps.range.label) end
+local function number(H) eq(H.record.number:IsVisible(), true, "no number"); return text(H.record.number) end
+local function amount(H) return text(H.record.amount) end
 
 ---------------------------------------------------------------------------
 -- Gold per hour
@@ -68,28 +70,32 @@ test("a shared message calls the net amount net", function()
 end)
 
 ---------------------------------------------------------------------------
--- The filter strip
+-- The rate of a range
 ---------------------------------------------------------------------------
-test("the strip's rate is over the sessions that earned the stat, and says how many", function()
+test("a range's rate is over the sessions that earned the stat, and says how many", function()
     local ns = boot()
     local H = open(ns, "honor", { session(ns, 1, { honor = 600 }), session(ns, 2, { honor = 300 }), session(ns, 3), session(ns, 4) })
     -- 900 honor in 2 of the 5 sessions (the one being played has none), 2h of play between those two.
-    has(line(H), "450/hr in 2 of 5 sessions"); has(line(H), "4h 0m played"); hasNot(line(H), "over all play")
-    has(hover(H.bar.line), "Over all play: 225/hr")
+    eq(number(H), "450"); eq(amount(H), "+900 in total in 2 of 5"); eq(text(H.record.second), "Played 4h 0m")
+    has(count(H), "(5 sessions)"); has(plain(table.concat(H.tabs.honor.lines, "\n")), "450 an hour in the 2 of 5 sessions that earned it")
+    has(listText(H.breakdown), "Rates are over the 2 of 5 sessions that earned honor.")
+    hasNot(listText(H.breakdown) .. hover(H.record.host), "all play")
 end)
 
-test("the strip's rate agrees with your usual", function()
+test("a range's rate agrees with your usual", function()
     local ns = boot()
     local H = open(ns, "honor", { session(ns, 1, { honor = 600 }), session(ns, 2, { honor = 300 }), session(ns, 3) })
+    eq(text(H.chart.usual.value), "450"); eq(number(H), "450")
     H:Select(2)
-    eq(text(H.chart.usual.value), "450"); has(line(H), "450/hr")
+    eq(text(H.chart.usual.value), "450")
 end)
 
-test("when every session earned it, the strip just counts them", function()
+test("when every session earned it, the rate doesn't say how many", function()
     local ns = boot()
     local H = open(ns, "honor", { session(ns, 1, { honor = 600 }), session(ns, 2, { honor = 300 }) })
     ns.Session:Current().stats.honor = 100; ns.Session:Current().played = 3600; H:Refresh()
-    has(line(H), "333/hr"); hasNot(line(H), "333/hr in"); has(line(H), "3 sessions")
+    eq(number(H), "333"); eq(amount(H), "+1,000 in total"); has(count(H), "(3 sessions)")
+    hasNot(listText(H.breakdown), "Rates are over")
 end)
 
 local function archived(ns, sessions, honor)
@@ -97,24 +103,29 @@ local function archived(ns, sessions, honor)
         counts = { honor = honor }, missing = {}, rep = {} } }, places = {} }
 end
 
-test("an archived day that doesn't tell who earned it leaves the rate over all play", function()
+local ARCHIVE_NOTE = " archived sessions: in the amounts, but not in the rates or the bars."
+
+test("an archived day counts in the amount and not in the rate, and says so", function()
     local ns = boot()
     archived(ns, 3, 300)
     local H = open(ns, "honor", { session(ns, 1, { honor = 600 }), session(ns, 2) })
-    has(line(H), "180/hr over all play"); hasNot(line(H), " in ")
-    has(hover(H.bar.line), "archive")
+    eq(number(H), "600"); eq(amount(H), "+900 in total in 1 of 3"); has(count(H), "(6 sessions)")
+    has(hover(H.record.host), "3" .. ARCHIVE_NOTE); has(listText(H.breakdown), "3" .. ARCHIVE_NOTE)
+    has(plain(table.concat(H.tabs.honor.lines, "\n")), "300 of it in archived sessions, which have no rate")
 end)
 
 test("an archived day without the stat, or with one session, is still counted right", function()
     local ns = boot()
     archived(ns, 3, 0)
     local H = open(ns, "honor", { session(ns, 1, { honor = 600 }), session(ns, 2) })
-    has(line(H), "600/hr in 1 of 6 sessions")
+    eq(number(H), "600"); eq(amount(H), "+600 in total in 1 of 3"); has(count(H), "(6 sessions)")
+    hasNot(plain(table.concat(H.tabs.honor.lines, "\n")), "of it in archived sessions")
     archived(ns, 1, 300); H:Refresh()
-    has(line(H), "450/hr in 2 of 4 sessions")
+    eq(number(H), "600"); eq(amount(H), "+900 in total in 1 of 3"); has(count(H), "(4 sessions)")
+    has(hover(H.record.host), "1 archived session: in the amounts, but not in the rates or the bars.")
 end)
 
-test("with a type of run the strip counts the runs that earned it", function()
+test("with a type of run the rate is over the runs that earned it", function()
     local ns = boot()
     local s = session(ns, 1, { honor = 600 })
     for i, honor in ipairs({ 600, 0, 0 }) do
@@ -123,28 +134,25 @@ test("with a type of run the strip counts the runs that earned it", function()
     end
     local H = open(ns, "honor", { s })
     H:SetWhat("battleground")
-    has(line(H), "1,200/hr in 1 of 3 runs")
+    eq(number(H), "1,200"); eq(amount(H), "+600 in total in 1 of 3"); has(count(H), "(3 runs)")
 end)
 
-test("a long strip gives up the time played first, and keeps the amount and the rate", function()
+test("a long faction name keeps the amount and the rate, apart from the time played", function()
     local ns = boot()
-    local H = open(ns, "rep", { session(ns, 1, { rep = { [1] = 27846 } }), session(ns, 2) })
-    local fs = H.bar.line.text
-    ok(fs:GetStringWidth() <= H.bar.line._width, "the line doesn't fit: " .. line(H))
-    local function within(limit)
-        return plain(ns.HistoryFilter.Line(H.bar.view, H.bar.total, H.bar.q, function(t) return #plain(t) <= limit end))
-    end
-    local short = within(60)
-    hasNot(short, "played"); has(short, "27,846 Frostwolf Clan"); has(short, "/hr in 1 of 3 sessions")
-    short = within(45)
-    hasNot(short, "Frostwolf"); has(short, "27,846 rep"); has(short, "/hr in 1 of 3 sessions")
-    has(hover(H.bar.line), "played")
+    local s = session(ns, 1, { rep = { [1] = 27846 } })
+    local long = "The League of Extraordinarily Long Faction Names"
+    s.stats.rep[1].name = long
+    local H = open(ns, "rep", { s, session(ns, 2) })
+    eq(number(H), "27,846"); eq(amount(H), "+27,846 " .. long .. " in 1 of 3"); hasNot(amount(H), "played")
+    eq(text(H.record.second), "Played 2h 0m")
+    ok(H.record.amount:GetStringWidth() > H.record.amount._width, "the line isn't cut, so this tests nothing")
+    has(hover(H.record.host), "+27,846 " .. long .. " in 1 of 3")
 end)
 
-test("the totals page and the exported text say their rates are over all play", function()
+test("a range's page says what its rates are over, and the exported text says they are over all play", function()
     local ns = boot()
     local H = open(ns, "honor", { session(ns, 1, { honor = 600 }), session(ns, 2) })
-    has(listText(H.breakdown), "over all play")
+    has(listText(H.breakdown), "Rates are over the 1 of 3 sessions that earned honor.")
     local out = ns.Export.Make(ns.Export.Collect(ns.Export.Spec()), "text")
     has(table.concat(out.lines, "\n"), "Rates are over all play.")
 end)
@@ -181,7 +189,7 @@ test("a usual above every bar on screen stays in view", function()
             eq(bar.broken:IsShown(), false)
         end
     end
-    ok(tallest < 112 / 2, "the bars make room for the line: " .. tallest)
+    ok(tallest < 90 / 2, "the bars make room for the line: " .. tallest)
 end)
 
 test("a bar with the highest value keeps its label when the usual is higher still", function()
@@ -206,10 +214,11 @@ end)
 ---------------------------------------------------------------------------
 -- Who earned it
 ---------------------------------------------------------------------------
-test("earners too short for a rate leave the all-play rate labelled", function()
+test("earners too short for a rate give none, not one over all play", function()
     local ns = boot()
     local H = open(ns, "honor", { session(ns, 1, { honor = 10, played = 50 }), session(ns, 2, { played = 36000 }) })
-    has(line(H), "/hr over all play")
+    eq(number(H), "—"); eq(amount(H), "+10 in total in 1 of 3"); eq(plain(H.tabs.honor.value:GetText()), "—")
+    hasNot(listText(H.breakdown) .. hover(H.record.host), "all play")
 end)
 
 -- One match split by a new session (`first` and `second` honor) and another match of two hours.
@@ -230,12 +239,12 @@ test("a split match counts when either of its parts earned the stat", function()
     local ns = boot()
     local H = splitMatch(ns, 600, 0, 0)
     H:SetWhat("battleground")
-    has(line(H), "1,200/hr in 1 of 2 runs")
+    eq(number(H), "1,200"); eq(amount(H), "+600 in total in 1 of 2"); has(count(H), "(2 runs)")
 end)
 
 test("a split match whose two parts earned it counts once", function()
     local ns = boot()
     local H = splitMatch(ns, 300, 100, 0)
     H:SetWhat("battleground")
-    has(line(H), "600/hr in 1 of 2 runs")
+    eq(number(H), "600"); eq(amount(H), "+400 in total in 1 of 2"); has(count(H), "(2 runs)")
 end)

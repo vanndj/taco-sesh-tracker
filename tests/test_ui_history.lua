@@ -35,6 +35,15 @@ end
 local function hover(frame) frame:GetScript("OnEnter")(frame); return plain(table.concat(mock.tooltip, "\n")) end
 local function wheel(frame, delta) frame:GetScript("OnMouseWheel")(frame, delta) end
 
+-- The lines under the big number in the left column.
+local function lines(H)
+    local list = {}
+    for _, fs in ipairs(H.record.lines) do if fs:IsShown() then list[#list + 1] = text(fs) end end
+    return table.concat(list, "\n")
+end
+
+local function clock(r) return date("%H:%M", r.start) end
+
 local function cards(H)
     local list = {}
     for _, row in ipairs(H.runs.rows) do if row:IsVisible() and row.item.entry then list[#list + 1] = row end end
@@ -54,7 +63,8 @@ test("details include gold sources and notable items", function()
     old.stats.gold.vendor = 500; old.stats.loot.notable = { "[Shiny Sword]" }; old.stats.loot.count = 1
     H:Toggle(); H:Select(2)
     H:SetTab("gold"); ok(listText(H.breakdown):find("Vendor | 100% | 5 |", 1, true), listText(H.breakdown))
-    H:SetTab("loot"); eq(listText(H.breakdown), "Notable items | 1\n[Shiny Sword]"); eq(text(H.tabs.loot.value), "1"); eq(text(H.tabs.loot.extra), "1 notable")
+    H:SetTab("loot"); eq(listText(H.breakdown), "Notable items | 1\n[Shiny Sword]"); eq(text(H.tabs.loot.value), "60/hr"); eq(text(H.tabs.loot.extra), "1 notable")
+    H:SetPerHour(false); eq(text(H.tabs.loot.value), "1 item")
 end)
 
 test("the current session cannot be deleted; a closed one can", function() -- Review Focus 4
@@ -139,10 +149,10 @@ test("each tab switches the chart and the breakdown", function()
         st.loot.count = i
     end)
     H:Toggle(); H:Select(2)
-    for tab, want in pairs({ xp = { 2, "Where it came from", "2 of 6 earned XP" }, honor = { 3, "Player kills", "3 of 6 earned honor" },
-        gold = { 4, "Earned", "4 of 6 earned gold" }, rep = { 2, "Factions", "2 of 6 earned this rep" }, loot = { 5, "Notable items", "5 of 6 earned loot" } }) do
+    for tab, want in pairs({ xp = { 2, "Where it came from", "2 of 6 sessions earned XP" }, honor = { 3, "Player kills", "3 of 6 sessions earned honor" },
+        gold = { 4, "Earned", "4 of 6 sessions earned gold" }, rep = { 2, "Factions", "2 of 6 sessions earned this rep" }, loot = { 5, "Notable items", "5 of 6 sessions earned loot" } }) do
         H.tabs[tab]:Click()
-        eq(#shownBars(H), want[1], tab); ok(listText(H.breakdown):find("^" .. want[2]), tab); eq(text(H.chart.note), want[3])
+        eq(#shownBars(H), want[1], tab); ok(listText(H.breakdown):find("^" .. want[2]), tab); eq(text(H.chart.heading), want[3], tab)
         eq(H.tabs[tab].active:IsShown(), true); eq(H.tabs.xp.active:IsShown(), tab == "xp")
     end
 end)
@@ -153,24 +163,27 @@ test("bars run oldest to newest, and clicking one selects it", function()
     eq(b[1].entry.record, ns.char.sessions[3]); eq(b[3].entry.record, ns.char.sessions[1])
     eq(b[1].on:IsShown(), false); eq(H.chart.arrow:IsShown(), false) -- the open session has no bar
     b[1]:Click(); eq(H.selected.record, ns.char.sessions[3]); eq(b[1].on:IsShown(), true); eq(H.chart.arrow:IsShown(), true)
-    eq(text(b[1].value), "30"); eq(b[2].value:IsShown(), false); eq(text(H.record.number), "30"); eq(text(H.record.rank), "Your best of 3 sessions with honor")
+    eq(text(b[1].value), "30"); eq(b[2].value:IsShown(), false); eq(text(H.record.number), "30"); ok(lines(H):find("Your best of 3 sessions with honor", 1, true), lines(H))
 end)
 
 test("bars are stacked by source", function()
     local ns, H = withSaved(1, function(st) st.xp.quest, st.xp.kill = 750, 250 end)
     H:Toggle(); H:Select(2); H:SetTab("xp"); local b = shownBars(H)[1]
-    eq(b.parts[1]._height, 84); eq(b.parts[2]._height, 28); eq(b.parts[3]:IsShown(), false); eq(H.chart.legend[3]:IsShown(), true)
+    eq(b.parts[1]._height, 67.5); eq(b.parts[2]._height, 22.5); eq(b.parts[3]:IsShown(), false); eq(H.chart.legend[3]:IsShown(), true)
     H:SetTab("honor"); eq(H.chart.legend[1]:IsShown(), false)
 end)
 
-test("clicking a run switches the chart to runs, and whole session back", function()
+test("clicking a run switches the chart to runs, and the session's step goes back", function()
     local ns, H = withSaved(2, function(st) st.honor = 50 end)
-    ns.char.sessions[1].runs = { run(ns, "Alterac Valley", "battleground", 40), run(ns, "Stratholme", "dungeon") }
+    local first = ns.char.sessions[1]
+    first.runs = { run(ns, "Alterac Valley", "battleground", 40), run(ns, "Stratholme", "dungeon") }
     H:Toggle(); H:Select(2); H:SetTab("honor")
-    eq(listText(H.runs), "Runs in this session\nAlterac Valley | 30m | 80/hr\nStratholme | 30m | none")
-    cards(H)[1]:Click(); eq(H.q.scope, "runs"); eq(H.selected.record.name, "Alterac Valley"); eq(text(H.chart.heading), "This session's runs"); eq(#shownBars(H), 2)
-    eq(listText(H.runs), "Runs in this session\nWhole session\nAlterac Valley | 30m | 80/hr\nStratholme | 30m | none")
-    cards(H)[1]:Click(); eq(H.q.scope, "sessions"); eq(H.selected.record, ns.char.sessions[1]); eq(#shownBars(H), 2)
+    local at = clock(first.runs[1])
+    local list = "Runs in this session | 2\nAlterac Valley | " .. at .. "  30m | 80/hr\nStratholme | " .. at .. "  30m | none\nOutside the runs | 0s | 10 in total"
+    eq(listText(H.runs), list)
+    cards(H)[1]:Click(); eq(H.q.scope, "runs"); eq(H.selected.record.name, "Alterac Valley"); eq(text(H.chart.heading), "1 of 2 runs earned honor"); eq(#shownBars(H), 1)
+    eq(listText(H.runs), list); eq(cards(H)[1].item.on, true); eq(cards(H)[2].item.on, false)
+    H.bar.steps.session:Click(); eq(H.q.scope, "sessions"); eq(H.selected.record, first); eq(#shownBars(H), 2)
 end)
 
 test("the toggles switch scope and mode", function()
@@ -180,14 +193,16 @@ test("the toggles switch scope and mode", function()
     H:Toggle(); H:Select(2); H:SetTab("honor")
     H.chart.scope.runs:Click(); eq(H.selected.record.name, "Alterac Valley"); H.chart.scope.sessions:Click(); eq(H.selected.record, ns.char.sessions[1])
     eq(text(H.record.number), "50"); H:Select(5); eq(text(H.record.number), "25"); H.chart.mode.total:Click(); eq(text(H.record.number), "50")
-    eq(text(H.record.unit), "honor"); eq(text(H.record.compare), "Right at your usual"); eq(H.chart.mode.total.active:IsShown(), true)
+    eq(text(H.record.unit), "honor"); ok(lines(H):find("^Right at your usual"), lines(H)); eq(H.chart.mode.total.active:IsShown(), true)
     H.chart.mode.hour:Click(); eq(text(H.record.number), "25")
 end)
 
-test("runs toggle without any run keeps the session and says so", function()
+test("runs of a range without any run says so", function()
     local ns, H = withSaved(1, function(st) st.honor = 5 end)
-    H:Toggle(); H:Select(2); H:SetTab("honor"); H.chart.scope.runs:Click()
-    eq(H.selected.record, ns.char.sessions[1]); eq(text(H.chart.empty), "No dungeon or battleground runs yet"); eq(#shownBars(H), 0)
+    H:Toggle(); H:Select(2); H:SetTab("honor"); H.chart.scope.runs:Click() -- greyed on a session without runs
+    eq(H.selected.record, ns.char.sessions[1]); eq(H.q.scope, "sessions")
+    H:GoRange(); H.chart.scope.runs:Click(); eq(H.q.scope, "runs")
+    eq(text(H.chart.empty), "No dungeon or battleground runs here"); eq(#shownBars(H), 0)
     H.chart.scope.sessions:Click(); eq(#shownBars(H), 1); eq(H.chart.empty:IsShown(), false)
 end)
 
@@ -246,14 +261,14 @@ end)
 test("the usual line agrees with the percentage, and explains itself", function()
     local ns, H = withSaved(2, function(st, i) st.honor = i == 1 and 300 or 100 end)
     H:Toggle(); H:Select(2); H:SetTab("honor")
-    eq(text(H.chart.usual.value), "200"); eq(text(H.record.compare), "50% above usual"); ok(hover(H.chart.usual):find("Your usual: 200 an hour", 1, true))
+    eq(text(H.chart.usual.value), "200"); ok(lines(H):find("^50%% above usual"), lines(H)); ok(hover(H.chart.usual):find("Your usual: 200 an hour", 1, true))
     ns.char.sessions[2].stats.honor = 0; H:Refresh(); eq(H.chart.usual:IsShown(), false); eq(H.chart.line:IsShown(), false)
 end)
 
 test("a short session is drawn at full height with a break", function()
     local ns, H = withSaved(2, function(st, i, r) st.honor = 100; if i == 1 then r.played = 300 end end)
     H:Toggle(); H:Select(3); H:SetTab("honor"); local b = shownBars(H)
-    eq(b[1].broken:IsShown(), false); eq(b[2].broken:IsShown(), true); eq(text(b[2].value), "1.2k"); eq(b[2].parts[1]._height, 112); ok(b[1].parts[1]._height < 112) -- the usual, above the long one, is in the scale
+    eq(b[1].broken:IsShown(), false); eq(b[2].broken:IsShown(), true); eq(text(b[2].value), "1.2k"); eq(b[2].parts[1]._height, 90); ok(b[1].parts[1]._height < 90) -- the usual, above the long one, is in the scale
     ok(b[2].stack:GetAlpha() < b[1].stack:GetAlpha()); ok(hover(b[2]):find("doesn't set the scale"))
 end)
 
@@ -261,8 +276,8 @@ test("a reputation loss hangs below the zero line", function()
     local ns, H = withSaved(2, function(st, i) st.rep[1] = { name = "Booty Bay", net = i == 1 and -100 or 300 } end)
     H:Toggle(); H:Select(2); H:SetTab("rep"); local b = shownBars(H)
     local function near(a, b) ok(math.abs(a - b) < 0.001, a .. " is not " .. b) end
-    near(b[1].parts[1]._height, 84); near(b[2].parts[1]._height, 28); near(H.chart.zero, 28); eq(text(b[2].value), "-100")
-    ok(b[2].parts[1]._color[1] > 0.6 and b[2].parts[1]._color[2] < 0.4); eq(H.record.compare:GetText(), "")
+    near(b[1].parts[1]._height, 67.5); near(b[2].parts[1]._height, 22.5); near(H.chart.zero, 22.5); eq(text(b[2].value), "-100")
+    ok(b[2].parts[1]._color[1] > 0.6 and b[2].parts[1]._color[2] < 0.4); eq(lines(H), "") -- a loss has no percentage and no rank
 end)
 
 test("clicking a faction or picking one from the menu switches the chart", function()
@@ -308,11 +323,11 @@ test("the character menu lists everyone with their session count", function()
     TacoSeshDB.characters["Alt-"] = { class = "HUNTER", level = 10, sessions = {} }
     local items = {}
     MenuUtil = { CreateContextMenu = function(_, build) build(nil, { CreateButton = function(_, t, fn) items[#items + 1] = { t = plain(t), fn = fn } end }) end }
-    H:Toggle(); eq(text(H.charButton.label), "Vann  Level 20"); H.charButton:Click()
+    H:Toggle(); eq(text(H.bar.character.label), "Vann  Level 20"); H.bar.character:Click()
     eq(items[1].t, "All characters"); eq(items[2].t, "Alt  Level 10, no sessions"); eq(items[3].t, "Vann  Level 20, 3 sessions")
-    items[2].fn(); eq(H:CharacterKey(), "Alt-"); eq(text(H.charButton.label), "Alt  Level 10")
-    MenuUtil = nil; H.charButton:Click(); eq(H:CharacterKey(), ns.playerKey) -- no menu API: the next one
-    EasyMenu = function(menu) items = menu end; H.charButton:Click(); eq(#items, 3); items[2].func(); eq(H:CharacterKey(), "Alt-")
+    items[2].fn(); eq(H:CharacterKey(), "Alt-"); eq(text(H.bar.character.label), "Alt  Level 10")
+    MenuUtil = nil; H.bar.character:Click(); eq(H:CharacterKey(), ns.playerKey) -- no menu API: the next one
+    EasyMenu = function(menu) items = menu end; H.bar.character:Click(); eq(#items, 3); items[2].func(); eq(H:CharacterKey(), "Alt-")
 end)
 
 test("a character without sessions gets the empty message", function()
@@ -324,14 +339,15 @@ end)
 
 test("the tooltip of a tab names the faction and gives both numbers", function()
     local ns, H = withSaved(1, function(st) st.rep[1] = { name = "Argent Dawn", net = 1260 } end)
-    ns.char.sessions[1].played = 7200; H:Toggle(); H:Select(2); local t = hover(H.tabs.rep)
-    ok(t:find("Argent Dawn")); ok(t:find("630/hr", 1, true)); ok(t:find("+1,260 in total", 1, true), t)
+    ns.char.sessions[1].played = 7200; H:Toggle(); H:Select(2)
+    eq(hover(H.tabs.rep), "Reputation: Argent Dawn\n630 an hour\n1,260 in total")
 end)
 
 test("the runs toggle still works once a first run has started", function()
-    local ns, H = withSaved(0); H:Toggle(); H:SetTab("honor"); H.chart.scope.runs:Click(); eq(H.selected.kind, "session")
+    local ns, H = withSaved(0); H:Toggle(); H:SetTab("honor"); H.chart.scope.runs:Click(); eq(H.selected.kind, "session"); eq(H.q.scope, "sessions")
     ns.Session:StartRun("Alterac Valley", "battleground"); local r = ns.Session:ActiveRun(); r.played, r.stats.honor = 1200, 50
-    H:Refresh(); eq(#shownBars(H), 1); H.chart.scope.runs:Click(); eq(H.selected.record, r); eq(H.chart.arrow:IsShown(), true)
+    H:Refresh(); H.chart.scope.runs:Click(); eq(H.selected.record, r); eq(#shownBars(H), 1); eq(H.chart.arrow:IsShown(), true)
+    H:GoRange(); H.chart.scope.runs:Click(); eq(H.q.scope, "runs"); eq(#shownBars(H), 1)
 end)
 
 test("clicking the open tab keeps the chart's place and the faction", function()
@@ -366,31 +382,20 @@ local function names(H)
     return table.concat(list, ", ")
 end
 
-test("a run opened from its session keeps the chart to that session", function()
+test("a run opened from its session shows all runs of the range, with the open one lit", function()
     local ns, H, s = withRuns()
-    cards(H)[1]:Click()
-    eq(names(H), "Stratholme, Alterac Valley"); eq(text(H.chart.heading), "This session's runs"); eq(text(H.chart.note), "1 of 2 earned honor")
+    cards(H)[2]:Click()
+    eq(names(H), "Arathi Basin, Alterac Valley, Warsong Gulch"); eq(text(H.chart.heading), "3 of 4 runs earned honor")
     local b = shownBars(H)
-    eq(b[1].on:IsShown(), true); eq(H.chart.arrow:IsShown(), true); eq(text(b[1].value), "0"); eq(b[1].parts[1]:IsShown(), false)
-    b[2]:Click(); eq(H.selected.record.name, "Alterac Valley"); eq(names(H), "Stratholme, Alterac Valley")
-    H:SetPerHour(false); H:SetTab("gold"); Tick(2); eq(names(H), "Stratholme, Alterac Valley"); eq(text(b[1].value), "0"); eq(text(b[2].value), "0")
-end)
-
-test("the runs button widens the chart to every run and keeps the selection", function()
-    local ns, H = withRuns()
-    cards(H)[2]:Click(); eq(H.chart.scope.runs.active:IsShown(), false); eq(hover(H.chart.scope.runs), "Show all your runs")
-    H.chart.scope.runs:Click()
-    eq(names(H), "Arathi Basin, Alterac Valley, Warsong Gulch"); eq(H.selected.record.name, "Alterac Valley")
-    eq(text(H.chart.heading), "Your runs"); eq(H.chart.scope.runs.active:IsShown(), true)
-    shownBars(H)[1]:Click(); eq(#shownBars(H), 3) -- a bar of the wide chart leaves it wide
-    cards(H)[2]:Click(); eq(names(H), "Arathi Basin")
-    cards(H)[1]:Click(); eq(H.q.scope, "sessions"); eq(#shownBars(H), 3)
-    H.chart.scope.runs:Click(); eq(names(H), "Arathi Basin, Alterac Valley, Warsong Gulch")
+    eq(b[2].on:IsShown(), true); eq(b[1].on:IsShown(), false); eq(H.chart.arrow:IsShown(), true); eq(H.chart.scope.runs.active:IsShown(), true)
+    b[1]:Click(); eq(H.selected.record, s[3].runs[1]); eq(names(H), "Arathi Basin, Alterac Valley, Warsong Gulch"); eq(shownBars(H)[1].on:IsShown(), true)
+    H:SetPerHour(false); Tick(2); eq(names(H), "Arathi Basin, Alterac Valley, Warsong Gulch"); eq(text(shownBars(H)[1].value), "90")
+    H:SetTab("gold"); eq(#shownBars(H), 0); eq(text(H.chart.empty), "None of these 4 runs earned gold")
 end)
 
 test("a run of under a minute opened from its session says why it has no bar", function()
     local ns, H = withSaved(1, function(st) st.honor = 5 end)
-    ns.char.sessions[1].runs = { run(ns, "Stratholme", "dungeon", 0, 20) }
+    ns.char.sessions[1].runs = { run(ns, "Stratholme", "dungeon", 3, 20) }
     H:Toggle(); H:Select(2); H:SetTab("honor"); cards(H)[1]:Click()
     eq(#shownBars(H), 0); eq(text(H.chart.empty), "Less than a minute of active play, too soon for a rate")
 end)
@@ -398,28 +403,33 @@ end)
 test("the chart is not stuck on a session that was deleted or left behind", function()
     local ns, H, s = withRuns()
     cards(H)[1]:Click(); ns.History:DeleteRecord(s[2])
-    eq(H.q.scope, "sessions"); H.chart.scope.runs:Click(); eq(names(H), "Arathi Basin, Warsong Gulch")
-    cards(H)[2]:Click(); H:SetCharacter(ns.playerKey); H:SetTab("honor"); H.chart.scope.runs:Click(); eq(#shownBars(H), 2)
+    eq(H.sub.kind, "range"); eq(H.q.scope, "sessions"); H.chart.scope.runs:Click(); eq(names(H), "Arathi Basin, Warsong Gulch")
+    shownBars(H)[1]:Click(); H:SetCharacter(ns.playerKey); eq(H.sub.kind, "range"); H:SetTab("honor"); H.chart.scope.runs:Click(); eq(#shownBars(H), 2)
 end)
 
 ---------------------------------------------------------------------------
--- The session picker
+-- Older, Newer and the menus of the "Showing" line
 ---------------------------------------------------------------------------
 test("the arrows step through every session, also those without the stat", function()
     local ns, H = withSaved(3, function(st, i) if i ~= 2 then st.honor = 50 end end)
-    H:Toggle(); H:Select(1); H:SetTab("honor"); local all, p = ns.char.sessions, H.picker
+    H:Toggle(); H:Select(1); H:SetTab("honor"); local all, p = ns.char.sessions, H.bar
     eq(p.newer:IsEnabled(), false); eq(p.older:IsEnabled(), true)
     for i = 1, 3 do p.older:Click(); eq(H.selected.record, all[i]); eq(H.q.tab, "honor") end
     eq(p.older:IsEnabled(), false); eq(p.newer:IsEnabled(), true); p.older:Click(); eq(H.selected.record, all[3])
     p.newer:Click(); eq(H.selected.record, all[2]); p.newer:Click(); p.newer:Click(); eq(H.selected.record, ns.Session:Current())
 end)
 
-test("the arrows leave a run for the session next to its own", function()
+test("with a run open the arrows step through the runs, also into other sessions", function()
     local ns, H = withSaved(3, function(st) st.honor = 50 end)
-    ns.char.sessions[2].runs = { run(ns, "Alterac Valley", "battleground", 40), run(ns, "Stratholme", "dungeon") }
-    H:Toggle(); H:Select(1); H:SetTab("honor"); H.picker.older:Click(); H.picker.older:Click(); local label = text(H.picker.label)
-    cards(H)[2]:Click(); eq(H.selected.record.name, "Stratholme"); eq(text(H.picker.label), label)
-    H.picker.older:Click(); eq(H.selected.record, ns.char.sessions[3]); eq(H.q.scope, "sessions"); eq(H.q.session, nil); eq(#shownBars(H), 3)
+    local all = ns.char.sessions
+    all[2].runs = { run(ns, "Alterac Valley", "battleground", 40), run(ns, "Stratholme", "dungeon") }
+    all[3].runs = { run(ns, "Arathi Basin", "battleground", 90) }
+    H:Toggle(); H:SetTab("honor"); H.bar.older:Click(); eq(H.selected.record, all[2])
+    cards(H)[2]:Click(); eq(H.selected.record, all[2].runs[2])
+    H.bar.older:Click(); eq(H.selected.record, all[2].runs[1]); eq(H.q.scope, "runs")
+    H.bar.older:Click(); eq(H.selected.record, all[3].runs[1]); eq(#shownBars(H), 2)
+    eq(H.bar.older:IsEnabled(), false); eq(hover(H.bar.older), "This is the oldest run here")
+    H.bar.steps.session:Click(); eq(H.selected.record, all[3]); eq(H.q.scope, "sessions")
 end)
 
 test("the session menu lists them all and opens one", function()
@@ -429,27 +439,29 @@ test("the session menu lists them all and opens one", function()
     s[3].runs = { run(ns, "Blackrock Spire", "dungeon"), run(ns, "Stratholme", "dungeon") }
     local items = {}
     MenuUtil = { CreateContextMenu = function(_, build) items = {}; build(nil, { CreateButton = function(_, t, fn) items[#items + 1] = { t = plain(t), fn = fn } end }) end }
-    H:Toggle(); H:Select(1); ok(text(H.picker.label):find("^Session: Today %d%d:%d%d, Level 20")); H.picker.button:Click(); eq(#items, 4)
+    H:Toggle(); H:Select(1); local step = H.bar.steps.session
+    ok(text(step.label):find("^Session: today %d%d:%d%d, Level 20"), text(step.label)); step.pick:Click(); eq(#items, 4)
     ok(items[1].t:find("^Today %d%d:%d%d  Level 20")); ok(items[2].t:find("^Yesterday %d%d:%d%d  Hunting  1h")); ok(items[3].t:find("Blackrock Spire x2", 1, true)); ok(items[4].t:find("Blackrock Spire + Stratholme", 1, true))
     ok(items[3].t:find("^" .. ns.HistoryData.Day(H:Entries()[3]):gsub("%p", "%%%0")))
-    items[3].fn(); eq(H.selected.record, s[2]); ok(text(H.picker.label):find("Blackrock Spire x2, 1h", 1, true))
-    H.picker.button:Click(); local gone = items[4].fn; ns.History:DeleteRecord(s[3]); gone(); eq(H.selected.record, s[2]) -- deleted while the menu was open
+    items[3].fn(); eq(H.selected.record, s[2]); ok(text(step.label):find("Blackrock Spire x2, 1h", 1, true), text(step.label))
+    step.pick:Click(); local gone = items[4].fn; ns.History:DeleteRecord(s[3]); gone(); eq(H.selected.record, s[2]) -- deleted while the menu was open
     MenuUtil = nil
 end)
 
 test("picking an old session scrolls the chart to it, or to its date", function()
     local ns, H = withSaved(40, function(st, i) if i ~= 30 then st.honor = 5 end end)
     H:Toggle(); H:SetTab("honor"); local s = ns.char.sessions
+    local function pick(record) H:SelectEntry(H:View().byRecord[record]) end
     local function shows(record) for _, b in ipairs(shownBars(H)) do if b.entry.record == record then return true end end return false end
-    H:PickSession(s[35]); eq(shows(s[35]), true); H:PickSession(s[1]); eq(shows(s[1]), true)
-    H:PickSession(s[30]); eq(H.selected.record, s[30]); eq(shows(s[29]), true); eq(shows(s[31]), true)
+    pick(s[35]); eq(shows(s[35]), true); pick(s[1]); eq(shows(s[1]), true)
+    pick(s[30]); eq(H.selected.record, s[30]); eq(shows(s[29]), true); eq(shows(s[31]), true)
     local function first() return shownBars(H)[1].entry.record end
     local before = first(); wheel(H.chart.plot, 1); local after = first(); ok(after ~= before); Tick(2); eq(first(), after) -- scrolling away still works
 end)
 
-test("a run with a damaged name doesn't break the picker", function()
+test("a run with a damaged name doesn't break the session's step", function()
     local ns, H = withSaved(1); ns.char.sessions[1].runs = { run(ns, {}, "dungeon") }
-    H:Toggle(); H.picker.older:Click(); ok(text(H.picker.label):find("^Session: Yesterday "))
+    H:Toggle(); ok(text(H.bar.steps.session.label):find("^Session: yesterday "), text(H.bar.steps.session.label))
 end)
 
 local function withRuns()
@@ -465,9 +477,9 @@ end
 test("a run has a second page for its place and bosses", function()
     local ns, H = withRuns()
     H:Toggle(); H:Select(2); H:SetTab("honor")
-    eq(H.pages.earnings:IsShown(), true); eq(H.pages.zones:IsShown(), true); eq(H.pages.run:IsShown(), false) -- a session
+    eq(H.pages.breakdown:IsShown(), true); eq(H.pages.zones:IsShown(), true); eq(H.pages.run:IsShown(), false) -- a session
     H:Select(3)
-    eq(H.pages.earnings:IsShown(), true); eq(H.pages.run:IsShown(), true); eq(H.pages.earnings.active:IsShown(), true)
+    eq(H.pages.breakdown:IsShown(), true); eq(H.pages.run:IsShown(), true); eq(H.pages.breakdown.active:IsShown(), true); eq(H.pages.zones:IsShown(), false)
     ok(listText(H.breakdown):find("^Player kills"), listText(H.breakdown))
     H.pages.run:Click()
     eq(H.pages.run.active:IsShown(), true); ok(listText(H.breakdown):find("^This run"), listText(H.breakdown))
@@ -480,7 +492,7 @@ test("a run has a second page for its place and bosses", function()
     H:SetTab("xp"); ok(listText(H.breakdown):find("^This run"))
     H:Select(2); eq(H.pages.run:IsShown(), false); ok(not listText(H.breakdown):find("^This run"))
     H:Select(3); eq(H.pages.run.active:IsShown(), true)
-    H:Toggle(); H:Toggle(); H:Select(3); eq(H.pages.earnings.active:IsShown(), true) -- a fresh window starts on earnings
+    H:Toggle(); H:Toggle(); H:Select(3); eq(H.pages.breakdown.active:IsShown(), true) -- a fresh window starts on the breakdown
 end)
 
 test("a long owner is shortened in the heading over all of a place's runs", function()
@@ -500,9 +512,9 @@ end)
 test("a run's comparison names the place and may take two lines", function()
     local ns, H = withRuns()
     H:Toggle(); H:Select(3); H:SetTab("honor")
-    eq(text(H.record.compare), "50% below your usual Deadmines"); eq(text(H.chart.usual.value), "400")
-    ok(H.record.compare._height >= 15)
+    ok(lines(H):find("^50%% below your usual Deadmines"), lines(H)); eq(text(H.chart.usual.value), "400")
+    ok(H.record.lines[1]._height >= 15)
     ns.char.sessions[1].runs[1].name = "Scarlet Monastery"; ns.char.sessions[1].runs[1].bosses = { map = 189, kills = {} }
-    H:Refresh(); eq(text(H.record.compare), "No other Scarlet Monastery (wing unknown) run with honor yet")
-    eq(H.record.compare._height, 30); eq(H.chart.usual:IsShown(), false)
+    H:Refresh(); eq(text(H.record.lines[1]), "No other Scarlet Monastery (wing unknown) run with honor yet")
+    eq(H.record.lines[1]._height, 30); eq(H.chart.usual:IsShown(), false)
 end)

@@ -2,7 +2,20 @@
 
 ## Unreleased
 
+### Added
+- **This week against the one before.** With Today, 7 days or 30 days picked, **Older** and **Newer** go a day, a week or 30 days back, and the left column says how it compares with the period before it.
+- **Places, ranked.** For a period, history lists your dungeons, raids and battlegrounds by what you earned there. Click one to see only its runs.
+- **Best** opens the best session or run of what is shown, and hovering over a bar compares it with the one that is open.
+- A session's runs end with a line for what you earned **outside the runs**, and a dungeon that wasn't finished says how many bosses died.
+
 ### Changed
+- **A new layout for history.** The top row always shows the character, the days and what you did. Under it, the **Showing** line names the one thing every number is about: all of that, one session or one run. Click a step of it to go back. The Filter button, the Totals pages and the strip over the chart are gone: totals are what you see on the first step.
+- Changing the days or what you did now leaves the open session or run and shows the totals of what you picked.
+- **Per hour and Total change every number**, the tabs and lists included. Loot has a rate per hour too.
+- Opening a run keeps all your runs in the chart instead of only those of its session. With several places in the chart, each bar has the dashes of its own place's usual.
+- **Zones** by XP leaves out sessions that earned none, so time at the level cap no longer pushes a zone down.
+- The rate of a period leaves out archived sessions, which don't say which of them earned a stat. Their amounts still count, and the window says so.
+- "All your matches" and lifetime jumps are now under All time.
 - **History opens on the stat you last looked at**, and keeps it when you pick another character. A session that has only just begun and is still empty is passed over for the one before it.
 - **Scroll bars in history can be dragged**, and the mouse wheel moves the chart four bars at a time.
 - The parts of a bar in the history chart are easier to tell apart: lighter colors for kills and other experience, honor, and quest and looted gold.

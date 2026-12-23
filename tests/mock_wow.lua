@@ -266,7 +266,7 @@ function ResetMock()
     _G.LOOT_ITEM_PUSHED_SELF_MULTIPLE = "You receive item: %sx%d."
 
     _G.GetTime = function() return mock.now end
-    _G.time = function() return mock.clock end
+    _G.time = function(t) return t and os.time(t) or mock.clock end
     _G.date = os.date
 
     _G.UNKNOWNOBJECT = "Unknown"

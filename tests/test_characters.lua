@@ -46,9 +46,9 @@ end)
 
 test("a rename shows at the next login, and at once when the game says so", function()
     local ns = login(); local char = ns.char
-    ns.History:Toggle(); eq(text(ns.History.charButton.label), "Corin Rivers  Level 60")
+    ns.History:Toggle(); eq(text(ns.History.bar.character.label), "Corin Rivers  Level 60")
     mock.surname = "Lake"; FireEvent("UNIT_NAME_UPDATE", "target"); eq(char.surname, "Rivers")
-    FireEvent("UNIT_NAME_UPDATE", "player"); eq(char.surname, "Lake"); Tick(1); eq(text(ns.History.charButton.label), "Corin Lake  Level 60")
+    FireEvent("UNIT_NAME_UPDATE", "player"); eq(char.surname, "Lake"); Tick(1); eq(text(ns.History.bar.character.label), "Corin Lake  Level 60")
     mock.playerName, mock.surname = "Jack", "Hill"; ns = relog(60)
     eq(ns.char, char); eq(ns.char.name, "Jack"); eq(ns.char.surname, "Hill"); eq(count(ns.db.characters), 1)
 end)
@@ -375,12 +375,15 @@ local function twins(name, surname)
     return ns, H, TacoSeshDB.characters.alt
 end
 
+local function pick(H, record) H:SelectEntry(H:View().byRecord[record]) end
+
 test("with all characters, everything names the right one of two with the same name", function()
     local ns, H, alt = twins("Ann", "Oak"); local popup
     StaticPopup_Show = function(which, _, _, data) popup = { info = StaticPopupDialogs[which], data = data } end
-    H:PickSession(alt.sessions[1])
-    eq(text(H.picker.label):match("^[^,]+"), "Session: Ann Oak"); has(hover(H.picker.button), "Ann Oak (Mage), ") -- no room for the class
-    has(H.record.status:GetText(), "Ann Oak (Mage)"); has(text(H.record.compare), "Ann Oak (Mage)'s usual")
+    pick(H, alt.sessions[1])
+    local step = H.bar.steps.session
+    eq(text(step.label):sub(1, 8), "Ann Oak "); has(text(step.label), "Ann Oak (Mage) ")
+    has(text(H.record.first), "Ann Oak (Mage), "); has(text(H.record.lines[1]), "Ann Oak (Mage)'s usual")
     for _, bar in ipairs(H.chart.bars) do if bar:IsVisible() then has(hover(bar), bar.entry.char == "alt" and "Ann Oak (Mage)" or "Ann Oak (Paladin)") end end
     local gone, kept = alt.sessions[1], alt.sessions[2]
     H.deleteButton:Click(); has(popup.info.text, "Delete Ann Oak (Mage)'s session of "); popup.info.OnAccept(nil, popup.data)
@@ -392,32 +395,60 @@ test("the character menu shows full names, and the class only where two share on
     local ns, H = twins("Ann", "Oak"); TacoSeshDB.characters["Bea-SomeRealm"] = { class = "HUNTER", level = 9, sessions = {} }
     local items = {}
     MenuUtil = { CreateContextMenu = function(_, build) build(nil, { CreateButton = function(_, t) items[#items + 1] = plain(t) end }) end }
-    H.charButton:Click(); MenuUtil = nil
+    H.bar.character:Click(); MenuUtil = nil
     eq(table.concat(items, "|"), "All characters|Ann Oak (Paladin)  Level 60, 3 sessions|Ann Oak (Mage)  Level 30, 2 sessions|Bea  Level 9, no sessions")
 end)
 
 test("long names stay inside their boxes in every theme, with the rest on hover", function()
     local ns, H, alt = twins(LONG, LONGER); local full = LONG .. " " .. LONGER; local checked = 0
+    local s = alt.sessions[1]
+    local run = { name = "The Extraordinarily Long Winded Catacombs of Testing", kind = "dungeon", start = s.start, stop = s.stop, played = 1800, away = 0, stats = stats(40) }
+    -- A text wider than its box is whole on hover.
+    local function whole(fs, frame, what) if fs:GetStringWidth() > fs._width then has(hover(frame), text(fs)) end; ok(fs._width > 0, what) end
+    local function inLine(step, theme)
+        local h, fits = hover(step), step.label:GetStringWidth() <= step.label._width
+        ok(fits or h:find(text(step.label), 1, true) or h:find(full .. " (Mage) ", 1, true), theme .. ": a step's text: " .. text(step.label) .. " | " .. h)
+        ok(step._points[1][2] + step._width <= 780 - 132, theme .. ": the step ends before Older")
+    end
+    local function tabs(theme)
+        for tab, b in pairs(H.tabs) do ok(b.value:GetStringWidth() <= b.value._width, theme .. ": the " .. tab .. " tab") end
+    end
     for _, theme in ipairs(ns.Theme:List()) do
-        ns.Theme:SetTheme(theme.key)
-        H:SetCharacter("*"); H:PickSession(alt.sessions[1])
-        local label = H.picker.label; ok(label:GetStringWidth() <= label._width, theme.key .. ": the picker's text")
-        has(text(label), "..., "); has(text(label), ", 1h"); has(hover(H.picker.button), full .. " (Mage), ")
-        ok(H.record.status:GetStringWidth() <= 210, theme.key .. ": the status"); has(text(H.record.status), date("%H:%M", alt.sessions[1].start)); has(hover(H.record.host), full .. " (Mage), ")
-        H:SetCharacter("alt")
-        local b, p = H.charButton, H.picker; ok(b._width <= 208, theme.key .. ": the button's width"); has(hover(b), full .. " (Mage)  Level 30")
-        -- the button is left of the picker with art, and right of it without
-        local at, x = b._points[1], p.older._points[1][2]
-        if at[1] == "TOPLEFT" then ok(at[2] + b._width < x, theme.key) else ok(820 + at[2] - b._width > x + 58 + 4 + 232 + 4 + 58, theme.key) end
+        local key = theme.key
+        ns.Theme:SetTheme(key)
+        H:SetCharacter("*"); tabs(key); inLine(H.bar.steps.range, key); whole(H.record.first, H.record.host, key); whole(H.record.title, H.record.host, key)
+        pick(H, s)
+        local step = H.bar.steps.session; local label = step.label
+        ok(label:GetStringWidth() <= label._width, key .. ": the step's text")
+        ok(text(label):find("... ", 1, true) or text(label):find(full .. " (Mage) ", 1, true), key .. ": the name, shortened or whole: " .. text(label))
+        has(text(label), ", 1h"); inLine(step, key); tabs(key)
+        ok(H.record.first:GetStringWidth() <= H.record.first._width, key .. ": the first line"); eq(H.record.first._width, 224)
+        has(text(H.record.first), date("%H:%M", s.start)); has(hover(H.record.host), full .. " (Mage), ")
+        whole(H.record.title, H.record.host, key)
+        -- With a long run: it titles the session and has a card and a step of its own.
+        s.runs[1] = run; H:Refresh(); inLine(step, key); whole(H.record.title, H.record.host, key); tabs(key)
+        local cards = 0
+        for _, row in ipairs(H.runs.rows) do
+            if row:IsVisible() and row.item.entry then
+                cards = cards + 1
+                ok(row.label._points[1][2] + row.label._width <= row.value._points[1][2], key .. ": the card's name")
+                has(hover(row), s.runs[1].name)
+            end
+        end
+        eq(cards, 1, key)
+        pick(H, s.runs[1]); inLine(H.bar.steps.run, key); inLine(H.bar.steps.session, key); whole(H.record.title, H.record.host, key); has(hover(H.record.host), full .. " (Mage), ")
+        s.runs[1] = nil; H:SetCharacter("alt")
+        local b = H.bar.character; ok(b._width <= 194, key .. ": the button's width"); has(hover(b), full .. " (Mage)  Level 30")
+        ok(b._points[1][2] + b._width < H.bar.range._points[1][2], key .. ": left of the days")
         checked = checked + 1
     end
     ok(checked > 5)
 end)
 
 test("a name that only just doesn't fit drops the level, and a short one keeps it", function()
-    local ns, H = twins("Ann", "Oak"); H:SetCharacter(ns.playerKey); has(text(H.charButton.label), "Level 60"); eq(H.charButton.full, nil)
+    local ns, H = twins("Ann", "Oak"); H:SetCharacter(ns.playerKey); has(text(H.bar.character.label), "Level 60"); eq(H.bar.character.full, nil)
     ns, H = twins("Bartholomew", "Oakes"); H:SetCharacter(ns.playerKey)
-    eq(text(H.charButton.label), "Bartholomew Oakes (Paladin)"); has(hover(H.charButton), "Bartholomew Oakes (Paladin)  Level 60")
+    eq(text(H.bar.character.label), "Bartholomew Oakes (Paladin)"); has(hover(H.bar.character), "Bartholomew Oakes (Paladin)  Level 60")
 end)
 
 test("names with accents are shortened between letters", function()

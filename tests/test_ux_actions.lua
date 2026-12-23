@@ -115,7 +115,7 @@ end)
 test("sharing and exporting look alike", function()
     local _, H = history()
     local r, g, b = unpack(H.shareButton.fill._color)
-    local r2, g2, b2 = unpack(H.chart.export.fill._color)
+    local r2, g2, b2 = unpack(H.bar.export.fill._color)
     eq(r, r2); eq(g, g2); eq(b, b2)
 end)
 
@@ -199,7 +199,7 @@ test("the loot values have labels that fit", function()
     ns.Auction.Available = function() return true end
     ns.Session:Current().stats.auctionValue = 30; H:Refresh()
     local found = false
-    for _, row in ipairs(ns.HistoryData.Breakdown({ kind = "session", record = ns.Session:Current(), session = ns.Session:Current() }, { tab = "gold", perHour = true })) do
+    for _, row in ipairs(ns.HistorySubject.Breakdown(ns.HistorySubject.Of(nil, { kind = "session", record = ns.Session:Current(), session = ns.Session:Current() }), { tab = "gold", perHour = true })) do
         found = found or row.text == "Items (auction)"
     end
     ok(found)

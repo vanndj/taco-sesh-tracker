@@ -79,7 +79,7 @@ test("Share and Export are filled buttons, unlike the switches", function()
     for _, key in ipairs({ "default", "forever", "alliance", "horde", "paladin" }) do
         ns.Theme:SetTheme(key)
         local r, g, b = ns.Theme:Color("controls.actionFill")
-        for _, button in ipairs({ H.shareButton, H.chart.export }) do
+        for _, button in ipairs({ H.shareButton, H.bar.export }) do
             eq(button.fill._color[1], r, key); eq(button.fill._color[2], g, key); eq(button.fill._color[3], b, key)
         end
         local s = { ns.Theme:Color("controls.segmentFill") }
@@ -128,6 +128,6 @@ test("playing now and notable are in the accent color, not in the green of bette
     local ns, H = saved(1, nil, function(s) s.played = 700; s.stats.loot.count, s.stats.loot.notable = 4, { "[Shiny Sword]" } end)
     H:Toggle(); H:Select(1)
     local accent = ns.Theme:Code("text.labelActive")
-    ok(H.record.status:GetText():find(accent .. "Playing now", 1, true), H.record.status:GetText())
+    ok(H.record.first:GetText():find(accent .. "Playing now", 1, true), H.record.first:GetText())
     ok(H.tabs.loot.extra:GetText():find(accent .. "1 notable", 1, true), H.tabs.loot.extra:GetText())
 end)

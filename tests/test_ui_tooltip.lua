@@ -70,7 +70,7 @@ end)
 test("the experience card: sources above zero, mobs killed and time to level", function()
     local ns, st = start()
     st.xp.quest, st.xp.kill, st.kills = 48200, 41100, 212; hover(ns)
-    eq(tipCard(ns, "xp"), "Experience | +89,300\n89,300/hr | First one recorded\n61,400 / 180,000 | Level 21 in 1h 19m\n"
+    eq(tipCard(ns, "xp"), "Experience | +89,300\n89,300/hr | The only session with XP\n61,400 / 180,000 | Level 21 in 1h 19m\n"
         .. "Quests | 48,200\nKills | 41,100\nMobs killed | 212 | 212/hr")
     st.kills, st.xp.quest, st.xp.other = 0, 0, 5; ns.LiveWindow:Refresh()
     local tip = tipCard(ns, "xp")
@@ -79,7 +79,7 @@ end)
 
 test("experience at max level has no goal", function()
     local ns, st = start(60); st.xp.quest = 100; hover(ns)
-    eq(tipCard(ns, "xp"), "Experience | +100\n100/hr | First one recorded\nQuests | 100")
+    eq(tipCard(ns, "xp"), "Experience | +100\n100/hr | The only session with XP\nQuests | 100")
     eq(ns.LiveTooltip.cards.xp.track:IsShown(), false)
 end)
 
@@ -109,7 +109,7 @@ test("reputation is named after the top faction, in its bar color", function()
     local ns = start()
     ns:Fire("REP", AD, "Argent Dawn", 40); ns:Fire("REP", SG, "Stormpike Guard", -1106); hover(ns)
     local card = ns.LiveTooltip.cards.rep
-    eq(tipCard(ns, "rep"), "Stormpike Guard | -1,106\n-1,106/hr | First one recorded\nHonored 5,400 / 12,000 | Revered in —\nArgent Dawn | +40 | 40/hr")
+    eq(tipCard(ns, "rep"), "Stormpike Guard | -1,106\n-1,106/hr | The only session with this rep\nHonored 5,400 / 12,000 | Revered in —\nArgent Dawn | +40 | 40/hr")
     eq(card.bar[1]._color[1], 0.6)
     ok(card.total:GetText():find("|cffff7f7f", 1, true)); ok(card.rate:GetText():find("|cffff7f7f", 1, true))
     ok(card.lines[1].value:GetText():find("|cff1eff00", 1, true))
@@ -124,9 +124,9 @@ test("the highest standing is a full bar and just its name; unreadable is no goa
     ns.Session:Current().played = 3600
     ns:Fire("REP", AD, "Argent Dawn", 500); hover(ns)
     local card = ns.LiveTooltip.cards.rep
-    eq(tipCard(ns, "rep"), "Argent Dawn | +500\n500/hr | First one recorded\nExalted"); eq(card.bar[1]._width, 210)
+    eq(tipCard(ns, "rep"), "Argent Dawn | +500\n500/hr | The only session with this rep\nExalted"); eq(card.bar[1]._width, 210)
     mock.factions[AD] = nil; ns.LiveWindow:Refresh()
-    eq(tipCard(ns, "rep"), "Argent Dawn | +500\n500/hr | First one recorded"); eq(card.track:IsShown(), false)
+    eq(tipCard(ns, "rep"), "Argent Dawn | +500\n500/hr | The only session with this rep"); eq(card.track:IsShown(), false)
 end)
 
 test("gold earned: sources stacked and marked, then what isn't counted, then the net", function()
@@ -137,7 +137,7 @@ test("gold earned: sources stacked and marked, then what isn't counted, then the
     local D = ns.HistoryData
     eq(tipCard(ns, "gold"), table.concat({
         "Gold earned | " .. plain(D.Full("gold", 67600)),
-        plain(D.Full("gold", 67600)) .. "/hr | First one recorded",
+        plain(D.Full("gold", 67600)) .. "/hr | The only session with gold",
         "Vendor | " .. plain(D.Full("gold", 41000)),
         "Quests | " .. plain(D.Full("gold", 18000)),
         "Looted | " .. plain(D.Full("gold", 8600)),
@@ -161,7 +161,7 @@ test("one gold source has no bar or square, and no net when it matches", functio
     local ns, st = start(); st.gold.vendor = 500; hover(ns)
     local card = ns.LiveTooltip.cards.gold
     eq(tipCard(ns, "gold"), "Gold earned | " .. plain(ns.HistoryData.Full("gold", 500)) .. "\n"
-        .. plain(ns.HistoryData.Full("gold", 500)) .. "/hr | First one recorded\nVendor | " .. plain(ns.HistoryData.Full("gold", 500)))
+        .. plain(ns.HistoryData.Full("gold", 500)) .. "/hr | The only session with gold\nVendor | " .. plain(ns.HistoryData.Full("gold", 500)))
     eq(card.track:IsShown(), false); eq(card.bar[1]:IsShown(), false); eq(card.lines[1].square:IsShown(), false)
 end)
 
@@ -194,8 +194,9 @@ local function sameAsHistory(ns)
     if not (H.frame and H.frame:IsShown()) then H:Toggle() end
     for _, tab in ipairs(TABS) do
         H:SetTab(tab); H:Refresh()
-        eq(plain(ns.LiveTooltip.cards[tab].compare:GetText()), plain(H.record.compare:GetText()), tab)
-        ok(plain(H.record.compare:GetText()):find("usual"), tab)
+        local first = H.record.lines[1]
+        eq(first:IsShown(), true, tab); eq(plain(ns.LiveTooltip.cards[tab].compare:GetText()), plain(first:GetText()), tab)
+        ok(plain(first:GetText()):find("usual"), tab)
     end
 end
 

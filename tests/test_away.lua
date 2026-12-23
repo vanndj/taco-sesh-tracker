@@ -222,6 +222,7 @@ end)
 local function history(away)
     local ns = boot()
     local D, S, entries = ns.HistoryData, ns.Stats, {}
+    D.S = ns.HistorySubject
     for i, minutes in ipairs({ 10, 60 }) do
         local st = S.New(); S.AddXP(st, "kill", 1000)
         local rec = { played = minutes * 60, start = mock.clock, away = i == 2 and away or nil, stats = st }
@@ -262,9 +263,9 @@ test("a session spent entirely away has no rate and breaks nothing", function()
     ns.LiveWindow:Refresh()
     ns.History:Toggle()
     ns.Session:NewSession(); Tick(60); ns.Session:NewSession()
-    local e = ns.HistoryData.Entries(ns.char, true)
+    local e, S = ns.HistoryData.Entries(ns.char, true), ns.HistorySubject
     for _, x in ipairs(e) do
-        local info = ns.HistoryData.Record(x, Q, ns.HistoryData.Peers(e, x, Q))
+        local info = S.Record(S.Of(nil, x), Q, ns.HistoryData.Peers(e, x, Q))
         ok(info.title)
     end
     eq(ns.HistoryData.Usual(e, Q), nil)
@@ -272,7 +273,8 @@ end)
 
 -- What the windows say about it.
 local function header(ns) ns.LiveWindow:Refresh(); return (plain(ns.LiveWindow.lines.time:GetText()):gsub("%s+", " "):gsub("^ ", "")) end
-local function played(ns, e) return ns.HistoryData.Record(e, Q, {}).played end
+local function record(ns, e) return ns.HistorySubject.Record(ns.HistorySubject.Of(nil, e), Q, {}) end
+local function played(ns, e) local r = record(ns, e); return plain(r.second), plain(r.first) end
 
 test("the live window notes away time beside the clock", function()
     local ns = boot()
@@ -297,13 +299,18 @@ end)
 test("the hover, the minimap button and the history name the away time", function()
     local ns = boot()
     Tick(3600); setAway(true); Tick(720); setAway(false)
-    ns:Fire("DEATH")
+    ns:Fire("DEATH"); ns:Fire("XP", "kill", 500)
     ns.LiveTooltip:Show(ns.LiveWindow.frame)
     ok(tipText(ns):find("Played 1h 12m, 12m away, 1 death", 1, true), tipText(ns))
     ok(table.concat(ns.MinimapButton:TooltipLines(), "\n"):find("Time: 1h 12m, 12m away", 1, true))
     local e = ns.HistoryData.Entries(ns.char, true)[1]
-    eq(played(ns, e), "Played 1h 12m, 12m away, level 20, 1 death")
+    local second, first = played(ns, e)
+    eq(second, "Played 1h 12m, 12m away, 1 death"); ok(first:find("level 20", 1, true), first)
     ok(ns.HistoryData.BarLines(e, Q)[2]:find("1h 12m, 12m away", 1, true))
+    local H = ns.History; H:Toggle()
+    eq(plain(H.record.second:GetText()), "Played 1h 12m, 12m away, 1 death")
+    local bar = H.chart.bars[1]; bar:GetScript("OnEnter")(bar)
+    ok(plain(table.concat(mock.tooltip, "\n")):find("1h 12m, 12m away", 1, true), table.concat(mock.tooltip, "\n"))
 end)
 
 test("no away time is named when there was under a minute, or it wasn't recorded", function()
@@ -312,7 +319,8 @@ test("no away time is named when there was under a minute, or it wasn't recorded
     Tick(600)
     for _, away in ipairs({ 0, 59, "none" }) do
         cur(ns).away = tonumber(away)
-        eq(played(ns, e), "Played 10m, level 20"); eq(header(ns), "10m")
+        local second, first = played(ns, e)
+        eq(second, "Played 10m"); ok(first:find("level 20", 1, true), first); eq(header(ns), "10m")
         eq(ns.MinimapButton:TooltipLines()[2], "Time: 10m")
     end
 end)
@@ -394,6 +402,6 @@ end)
 
 test("the rate beside a total leaves the away time out", function()
     local D, e = history(1800)
-    local info = D.Record(e[2], { tab = "xp", perHour = false, scope = "sessions" }, e)
-    ok(plain(info.second):find("2,000/hr", 1, true), info.second)
+    local info = D.S.Record(D.S.Of(nil, e[2]), { tab = "xp", perHour = false, scope = "sessions" }, e)
+    ok(plain(info.amount):find("2,000/hr", 1, true), info.amount)
 end)

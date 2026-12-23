@@ -1,5 +1,5 @@
--- Taco Sesh Tracker: the two zone pages of the history window's middle column: the zones of one session, and
--- those of everything the filter covers. Pure functions; nothing here changes a saved record.
+-- Taco Sesh Tracker: the Zones page of the history window's middle column, for one session or for all that a
+-- range covers. Pure functions; nothing here changes a saved record.
 local _, ns = ...
 local P = {}
 ns.HistoryZones = P
@@ -9,8 +9,9 @@ local Stats, Format, D, T, Z = ns.Stats, ns.Format, ns.HistoryData, ns.Totals, n
 -- What zones are ranked by on a tab: a counter and the time it was recorded in. The other tabs' stats
 -- aren't kept by zone.
 local RANKED = {
-    xp = { field = "xp", time = Z.Active, head = "XP per hour by zone" },
-    gold = { field = "farm", time = function(rec) return rec.farmTime or 0 end, head = "Farm value per hour by zone" },
+    xp = { field = "xp", time = Z.Active, head = "XP" },
+    gold = { field = "farm", time = function(rec) return rec.farmTime or 0 end, head = "Farm value",
+        tip = { "Farm value", "Looted coin, quest gold, and looted items", "at vendor price. Gold from selling is left out: you", "sell in town, not where you earned it." } },
 }
 
 -- What isn't a zone, in the order shown.
@@ -22,23 +23,45 @@ local ELSEWHERE = {
     { key = Z.REST, text = "Not recorded", tip = { "Not known by zone: from before zones were", "recorded, or loot priced after its run ended." } },
 }
 
--- The sum for a view (HistoryFilter.View): its sessions, archived ones included. Only the session being
--- played changes by itself, so the rest is kept with the view.
-function P.OfView(v)
-    local kept = v.cache.zones
+-- Whether zones are kept for a stat.
+function P.Has(tab) return RANKED[tab] ~= nil end
+
+-- XP by zone is over the sessions that earned any: time at the level cap would push a zone down.
+local function counts(session, tab) return tab ~= "xp" or Stats.TotalXP(session.stats) > 0 end
+local function dayCounts(day)
+    for _, path in ipairs({ "xp.kill", "xp.quest", "xp.other" }) do
+        if (tonumber(type(day.counts) == "table" and day.counts[path]) or 0) > 0 then return true end
+    end
+    return false
+end
+
+-- The sum for a view (HistoryFilter.View): its sessions, archived ones included, and `of`, how many of them
+-- could have had zones. An archived day counts whole or not at all. Only the session being played
+-- changes by itself, so the rest is kept with the view.
+function P.OfView(v, tab)
+    local key = tab == "xp" and "zones|xp" or "zones"
+    local kept = v.cache[key]
     if not kept then
         kept = Z.NewSum()
-        for _, c in ipairs(v.chars) do T.ArchivedZones(kept, c.char, v.from, v.to) end
-        for _, e in ipairs(v.sessions) do
-            if not e.current then Z.AddSession(kept, e.record) end
+        kept.of = 0
+        for _, c in ipairs(v.chars) do T.ArchivedZones(kept, c.char, v.from, v.to, tab == "xp" and dayCounts or nil) end
+        for _, day in ipairs(ns.HistoryFilter.ArchivedDays(v)) do
+            if tab ~= "xp" or dayCounts(day) then kept.of = kept.of + (tonumber(day.sessions) or 0) end
         end
-        v.cache.zones = kept
+        for _, e in ipairs(v.sessions) do
+            if not (v.live and e.record == v.live[1].record) and counts(e.record, tab) then
+                Z.AddSession(kept, e.record)
+                kept.of = kept.of + 1
+            end
+        end
+        v.cache[key] = kept
     end
     local live = v.live and v.live[1].record
-    if not (live and v.position[live]) then return kept end
+    if not (live and v.position[live] and counts(live, tab)) then return kept end
     local sum = Z.NewSum()
     Z.AddSum(sum, kept)
     Z.AddSession(sum, live)
+    sum.of = kept.of + 1
     return sum
 end
 
@@ -69,16 +92,17 @@ local function details(name, rec, tip)
 end
 
 -- Adds the rows of a sum's places, in the form of HistoryData.Breakdown; `time` is what was played there.
-local function list(rows, zones, tab)
-    local by = RANKED[tab]
-    local function head(text) rows[#rows + 1] = { head = true, text = text } end
-    local function rateOf(rec) return by and Stats.PerHour(rec[by.field] or 0, by.time(rec)) end
+local function list(rows, zones, q)
+    local tab, by = q.tab, RANKED[q.tab]
+    local function head(text, tip) rows[#rows + 1] = { head = true, text = text, tip = tip } end
+    local function valueOf(rec)
+        if by.time(rec) <= 0 and Z.Active(rec) > 0 then return nil end -- not recorded
+        if q.perHour then return Stats.PerHour(rec[by.field] or 0, by.time(rec)) end
+        return rec[by.field] or 0
+    end
     local function row(name, rec, muted, tip)
-        local value
-        if by then
-            local rate = rateOf(rec)
-            value = rate and D.Full(tab, rate) or by.time(rec) <= 0 and Z.Active(rec) > 0 and D.GREY .. "not recorded|r" or Format.NONE
-        end
+        local v = valueOf(rec)
+        local value = v and D.Full(tab, v) or by.time(rec) <= 0 and Z.Active(rec) > 0 and D.GREY .. "not recorded|r" or Format.NONE
         rows[#rows + 1] = { text = name, time = Format.Duration(rec.played or 0), value = value, muted = muted,
             tip = function() return details(name, rec, tip) end }
     end
@@ -88,7 +112,7 @@ local function list(rows, zones, tab)
         if type(key) == "number" then
             local enough = Z.Active(rec) >= D.SHORT
             local into = enough and ranked or short
-            into[#into + 1] = { key = key, name = Z.Name(key), rec = rec, rate = enough and rateOf(rec) or -1 }
+            into[#into + 1] = { key = key, name = Z.Name(key), rec = rec, rate = enough and valueOf(rec) or -1 }
         end
     end
     local function before(a, b)
@@ -101,8 +125,7 @@ local function list(rows, zones, tab)
     table.sort(ranked, before)
     table.sort(short, before)
 
-    head(by and by.head or "Time by zone")
-    if not by then rows[#rows + 1] = { note = true, tall = true, text = "Rates by zone are on the Experience and Gold earned tabs." } end
+    head(by.head .. (q.perHour and " per hour" or "") .. " by zone", by.tip)
     for _, x in ipairs(ranked) do row(x.name, x.rec) end
     if #ranked == 0 then rows[#rows + 1] = { note = true, text = "No zone with 10 active minutes yet." } end
     if #short > 0 then
@@ -121,29 +144,32 @@ local function list(rows, zones, tab)
     end
 end
 
--- The zones of a session.
-function P.SessionPage(e, q)
-    local zones = Z.OfSession(e.record)
-    if not zones then
-        return { { head = true, text = "Zones" }, { note = true, text = "Not recorded for this session." } }
-    end
-    local rows = {}
-    list(rows, zones, q.tab)
-    return rows
-end
-
--- The zones of a view; `total` is from HistoryFilter.Totals.
-function P.TotalsPage(v, total, q)
-    local sum = P.OfView(v)
-    local rows = { { head = true, text = ns.HistoryFilter.RangeText(v.filter),
-        value = Format.Number(total.sessions) .. (total.sessions == 1 and " session" or " sessions") } }
-    if sum.sessions == 0 then
-        rows[2] = { note = true, text = "Zones not recorded." }
+-- The page, as rows in the form of HistorySubject.Breakdown, for a session or a range of sessions (see
+-- HistorySubject.Of), on a tab that has zones.
+function P.Page(sub, q)
+    local rows, range = {}, sub.kind == "range"
+    local function none(text)
+        rows[1], rows[2] = { head = true, text = "Zones" }, { note = true, tall = #text > 48, text = text }
         return rows
     end
-    if sum.sessions < total.sessions then
-        rows[2] = { note = true, text = "Zones recorded in " .. Format.Number(sum.sessions) .. " of them." }
+    local word = range and "these sessions" or "this session"
+    if q.tab == "xp" and Stats.TotalXP(sub.stats) == 0 then return none("No experience in " .. word .. ".") end
+    local zones, sum
+    if range then
+        sum = P.OfView(sub.view, q.tab)
+        zones = sum.sessions > 0 and sum.zones or nil
+    else
+        zones = Z.OfSession(sub.record)
     end
-    list(rows, sum.zones, q.tab)
+    if not zones then return none("Not recorded for " .. word .. ".") end
+    list(rows, zones, q)
+    if range then
+        local notes = {}
+        if sum.sessions < sum.of then
+            notes[1] = "Recorded in " .. Format.Number(sum.sessions) .. " of " .. Format.Number(sum.of) .. " sessions" .. (q.tab == "xp" and " that earned XP." or ".")
+        end
+        if sum.of < sub.count then notes[#notes + 1] = "Only the sessions that earned XP are counted." end
+        for i, text in ipairs(notes) do table.insert(rows, 1 + i, { note = true, tall = #text > 48, text = text }) end
+    end
     return rows
 end

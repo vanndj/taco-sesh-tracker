@@ -35,6 +35,7 @@ UI\LiveWindow.lua
 HistoryData.lua
 Totals.lua
 HistoryFilter.lua
+HistorySubject.lua
 Export.lua
 HistoryZones.lua
 UI\Widgets.lua

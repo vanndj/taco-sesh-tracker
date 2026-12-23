@@ -31,6 +31,7 @@ local function world(list, current)
     end
     local char = { sessions = recs }
     if current then char.current = table.remove(recs, 1) end
+    ns.HistoryData.S = ns.HistorySubject
     return ns.HistoryData, ns.HistoryData.Entries(char, true), ns
 end
 
@@ -40,11 +41,16 @@ local function q(tab, opts)
     return t
 end
 
+-- An entry as the subject of the window (HistorySubject.lua), on its own: without a view.
+local function sub(D, e) return D.S.Of(nil, e) end
+local function record(D, e, query, peers) return D.S.Record(sub(D, e), query, peers) end
+local function breakdown(D, e, query, cap) return D.S.Breakdown(sub(D, e), query, cap) end
+
 local function near(a, b) ok(a and math.abs(a - b) < 0.001, tostring(a) .. " is not " .. tostring(b)) end
 
 local function rows(D, e, query, cap)
     local out = {}
-    for i, row in ipairs(D.Breakdown(e, query, cap)) do
+    for i, row in ipairs(breakdown(D, e, query, cap)) do
         local parts = {}
         for _, k in ipairs({ "text", "share", "value", "rate" }) do
             if row[k] and row[k] ~= "" then parts[#parts + 1] = plain(row[k]) end
@@ -142,7 +148,7 @@ end)
 
 test("the first one recorded has no usual", function()
     local D, e = world({ { honor = 60 }, { ago = 1 } }); local p = D.Peers(e, e[1], q("honor"))
-    eq(D.Usual(p, q("honor")), nil); eq(plain(D.Compare(e[1], q("honor"), p)), "First one recorded"); eq(D.Rank(e[1], q("honor"), p), nil)
+    eq(D.Usual(p, q("honor")), nil); eq(plain(D.Compare(e[1], q("honor"), p)), "The only session with honor"); eq(D.Rank(e[1], q("honor"), p), nil)
 end)
 
 test("runs compare with runs of the same kind and place only", function()
@@ -212,40 +218,40 @@ test("under a minute there is no rate, bar, comparison weight or rank", function
     local bars, total, earned = D.Pool(e, q("honor")); eq(#bars, 2); eq(total, 3); eq(earned, 3)
     eq(D.Value(e[1], q("honor")), nil)
     local p = D.Peers(e, e[1], q("honor")); local u, n = D.Usual(p, q("honor")); eq(u, 200); eq(n, 2)
-    local r = D.Record(e[1], q("honor"), p); eq(r.number, "—"); eq(plain(r.second), "+50 in total")
+    local r = record(D, e[1], q("honor"), p); eq(r.number, "—"); eq(plain(r.amount), "+50 in total")
     local t = q("honor", { perHour = false }); bars = D.Pool(e, t); eq(#bars, 3); eq(D.Value(e[1], t), 50)
 end)
 
 -- Rule 7
 test("the big number follows per hour or total, and the second line shows the other", function()
     local D, e = world({ { honor = 2310, min = 171 } }); local p = D.Peers(e, e[1], q("honor"))
-    local r = D.Record(e[1], q("honor"), p); eq(r.number, "811"); eq(r.unit, "honor / hr"); eq(plain(r.second), "+2,310 in total")
-    r = D.Record(e[1], q("honor", { perHour = false }), p); eq(r.number, "2,310"); eq(r.unit, "honor"); eq(plain(r.second), "811/hr")
+    local r = record(D, e[1], q("honor"), p); eq(r.number, "811"); eq(r.unit, "honor / hr"); eq(plain(r.amount), "+2,310 in total")
+    r = record(D, e[1], q("honor", { perHour = false }), p); eq(r.number, "2,310"); eq(r.unit, "honor"); eq(plain(r.amount), "811/hr")
 end)
 
 test("gold says earned and shows net when it differs", function()
     local D, e = world({ { gold = { vendor = 70000, spent = 350900 } }, { ago = 1, gold = { loot = 500 } } })
-    local r = D.Record(e[1], q("gold"), D.Peers(e, e[1], q("gold")))
-    eq(r.unit, "earned / hr"); ok(r.number:find("^7|T")); eq(plain(r.second), "+7 earned"); eq(plain(r.net), "-28 9 net, with mail and spending")
-    eq(D.Record(e[2], q("gold"), {}).net, nil)
+    local r = record(D, e[1], q("gold"), D.Peers(e, e[1], q("gold")))
+    eq(r.unit, "earned / hr"); ok(r.number:find("^7|T")); eq(plain(r.amount), "+7 earned"); eq(plain(r.net), "-28 9 net, with mail and spending")
+    eq(record(D, e[2], q("gold"), {}).net, nil)
 end)
 
 test("the reputation record names its faction", function()
     local D, e = world({ { rep = { [1] = -25, [2] = 90 } } })
-    local r = D.Record(e[1], q("rep", { faction = 2 }), {}); eq(plain(r.second), "+90 Faction 2")
-    r = D.Record(e[1], q("rep", { faction = 1 }), {}); eq(r.number, "|cffff7f7f-25|r"); eq(plain(r.second), "-25 Faction 1")
+    local r = record(D, e[1], q("rep", { faction = 2 }), {}); eq(plain(r.amount), "+90 Faction 2")
+    r = record(D, e[1], q("rep", { faction = 1 }), {}); eq(r.number, "|cffff7f7f-25|r"); eq(plain(r.amount), "-25 Faction 1")
 end)
 
 test("a record without the stat shows no number", function()
-    local D, e = world({ { l1 = 59, l2 = 60, min = 171 } }, true); local r = D.Record(e[1], q("honor"), {})
-    eq(r.number, nil); eq(r.second, nil); eq(r.compare, nil); eq(r.rank, nil)
-    eq(plain(r.status), "Playing now"); eq(r.played, "Played 2h 51m, level 59 to 60"); eq(r.title, "Reached level 60")
+    local D, e = world({ { l1 = 59, l2 = 60, min = 171 } }, true); local r = record(D, e[1], q("honor"), {})
+    eq(r.number, nil); eq(r.amount, nil); eq(#r.lines, 0); eq(r.none, "No honor in this session.")
+    ok(plain(r.first):find("^Playing now, since %d%d:%d%d, level 59 to 60$"), r.first); eq(r.second, "Played 2h 51m"); eq(r.title, "Reached level 60")
 end)
 
 test("a run shows its kind and date, and no level", function()
     local D, e = world({ { runs = { { name = "Alterac Valley", kind = "battleground", min = 31 } } } })
-    local r = D.Record(e[2], q("honor"), {}); eq(r.title, "Alterac Valley"); eq(r.played, "Played 31m")
-    ok(r.status:find("^Battleground, %a+, %a+ %d+$"), r.status)
+    local r = record(D, e[2], q("honor"), {}); eq(r.title, "Alterac Valley"); eq(r.second, "Played 31m")
+    ok(r.first:find("^Battleground, %a+, %a+ %d+ %d%d:%d%d$"), r.first)
 end)
 
 -- Rule 8
@@ -293,16 +299,16 @@ test("records with missing fields still work", function()
     local D, e = world({ { honor = 5 } }); local r = e[1].record
     r.stop, r.startLevel, r.endLevel, r.runs, r.start, r.played = nil, nil, nil, nil, nil, nil
     e = D.Entries({ sessions = { r, "junk" } }); eq(#e, 1)
-    eq(D.Title(e[1]), "Session"); eq(D.Record(e[1], q("honor"), D.Peers(e, e[1], q("honor"))).played, "Played 0s")
-    ok(D.BarLines(e[1], q("honor"))); eq(#D.Breakdown(e[1], q("honor")) > 0, true); eq(#D.Pool(e, q("honor")), 0)
-    r.endLevel = 12; eq(D.Title(e[1]), "Level 12"); eq(D.Record(e[1], q("honor"), {}).played, "Played 0s, level 12")
+    eq(D.Title(e[1]), "Session"); eq(record(D, e[1], q("honor"), D.Peers(e, e[1], q("honor"))).second, "Played 0s")
+    ok(D.BarLines(e[1], q("honor"))); eq(#breakdown(D, e[1], q("honor")) > 0, true); eq(#D.Pool(e, q("honor")), 0)
+    r.endLevel = 12; eq(D.Title(e[1]), "Level 12"); eq(record(D, e[1], q("honor"), {}).first, "No date, level 12")
     r.start = 5; eq(r.stop, nil); eq(r.runs, nil) -- looking changes nothing
 end)
 
 ---------------------------------------------------------------------------
 test("experience breakdown: share, amount and rate per source, then mobs killed", function()
     local D, e = world({ { xp = { quest = 7500, kill = 2500 }, kills = 52, min = 120 }, { l1 = 60 }, { l1 = 30 } })
-    eq(rows(D, e[1], q("xp"), 60), "Where it came from\nQuests | 75% | 7,500 | 3.8k/hr\nKills | 25% | 2,500 | 1.2k/hr\nAlso\nMobs killed | 52 | 26/hr")
+    eq(rows(D, e[1], q("xp"), 60), "Where it came from | 10,000\nQuests | 75% | 7,500 | 3.8k/hr\nKills | 25% | 2,500 | 1.2k/hr\nAlso\nMobs killed | 52 | 26/hr")
     eq(rows(D, e[2], q("xp"), 60), "No experience in this session. You were already level 60.")
     eq(rows(D, e[3], q("xp"), 60), "No experience in this session.")
 end)
@@ -325,13 +331,13 @@ end)
 test("reputation breakdown: every faction, most changed first, never summed", function()
     local D, e = world({ { rep = { [1] = 100, [2] = -300, [3] = 0 }, runs = { { name = "A", kind = "manual" } } } })
     eq(rows(D, e[1], q("rep", { faction = 1 })), "Factions\nFaction 2 | -300 | -300/hr\nFaction 1 | +100 | 100/hr")
-    local r = D.Breakdown(e[1], q("rep", { faction = 1 })); eq(r[3].faction, 1); eq(r[3].on, true); eq(r[2].on, false)
+    local r = breakdown(D, e[1], q("rep", { faction = 1 })); eq(r[3].faction, 1); eq(r[3].on, true); eq(r[2].on, false)
     eq(rows(D, e[2], q("rep")), "No reputation in this run.")
 end)
 
 test("loot breakdown lists notable items", function()
     local D, e = world({ { loot = 5, notable = { "[Sword]", "[Shield]" } }, { loot = 5 }, {} })
-    eq(rows(D, e[1], q("loot")), "Notable items | 2\n[Sword]\n[Shield]"); eq(D.Breakdown(e[1], q("loot"))[2].link, "[Sword]")
+    eq(rows(D, e[1], q("loot")), "Notable items | 2\n[Sword]\n[Shield]"); eq(breakdown(D, e[1], q("loot"))[2].link, "[Sword]")
     eq(rows(D, e[2], q("loot")), "Notable items\nNothing green or better."); eq(rows(D, e[3], q("loot")), "No loot in this session.")
 end)
 

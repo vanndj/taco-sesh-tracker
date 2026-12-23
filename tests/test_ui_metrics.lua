@@ -139,14 +139,16 @@ test("history's honor tab shows results, honor per win and loss, and every match
     local H = history(ns, "honor"); local rows = listText(H.breakdown)
     has(rows, "Deaths | 1 |"); has(rows, "Battlegrounds | 2 won"); has(rows, "Honor per win | 300"); hasNot(rows, "per loss")
     H.breakdown.offset = 4; H.breakdown:Draw(); rows = listText(H.breakdown)
-    has(rows, "All your matches | won"); has(rows, "Alterac Valley | 3 of 4 | 75%")
-    has(text(H.record.played), ", level 60, 1 death"); has(listText(H.runs), "15m  Won")
+    has(rows, "Matches with a result | won"); has(rows, "Alterac Valley | 2 of 2 | 100%") -- this session's
+    has(text(H.record.first), ", level 60"); has(text(H.record.second), ", 1 death"); has(listText(H.runs), "15m  Won")
+    H:GoRange(); H.breakdown.offset = 4; H.breakdown:Draw(); rows = listText(H.breakdown)
+    has(rows, "Matches with a result | won"); has(rows, "Alterac Valley | 3 of 4 | 75%") -- every match
 end)
 
 test("a match left early is tagged and counts as neither", function()
     local ns = boot(setup); play(ns, { { 300, 0 } }); enterBG(); ns:Fire("HONOR", 20); Tick(360); leave()
     local H = history(ns, "honor"); local rows = listText(H.breakdown)
-    has(rows, "Battlegrounds | 1 won, 1 left early"); has(rows, "A match you leave isn't a loss."); has(listText(H.runs), "6m  Left early")
+    has(rows, "Battlegrounds | 1 won, 1 left early"); has(rows, "A match you leave isn't a loss."); has(listText(H.runs), "6m  Left |")
     H.breakdown.offset = 5; H.breakdown:Draw(); has(listText(H.breakdown), "Alterac Valley | 1 of 1 | 100%")
 end)
 
@@ -155,7 +157,7 @@ test("a session from before says what wasn't recorded", function()
     local s = ns.Session:Current(); s.stats.gold.loot, s.stats.gold.spent, s.stats.honorKills = 500, 100, 5; makeOld(s)
     local H = history(ns, "honor"); local rows = listText(H.breakdown)
     has(rows, "Deaths | not recorded"); has(rows, "Played before results were saved."); has(listText(H.runs), "15m  no result")
-    hasNot(rows, "All your matches"); hasNot(text(H.record.played), "death")
+    hasNot(rows, "Matches with a result"); hasNot(text(H.record.second), "death")
     H = history(ns, "gold"); rows = listText(H.breakdown)
     has(rows, "Spent | -1"); hasNot(rows, "Repairs"); has(rows, "Farm value\nNot recorded for this session.")
 end)

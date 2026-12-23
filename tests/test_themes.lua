@@ -273,7 +273,7 @@ test("SetTheme restyles open frames and rows made afterwards", function()
     same(LW.frame._backdropColor, { 0.1, 0.2, 0.3, 0.4 }, "open window's backdrop")
     same(LW.frame._backdropBorder, { 1, 0.7, 0.3, 0.8 }, "left out: default border")
     same(LW.lines.header._textColor, { 0, 1, 0 }, "open window's header")
-    same(H.charButton.fill._color, { 0x44 / 255, 0x55 / 255, 0x66 / 255, 1 }, "history dropdown")
+    same(H.bar.character.fill._color, { 0x44 / 255, 0x55 / 255, 0x66 / 255, 1 }, "history dropdown")
     eq(H.tabs.xp.extra._fontObject, _G.TestFont)               -- small font swapped
     eq(rawget(LW.lines.hero, "_fontObject"), nil)                       -- its font didn't change
     eq(LW.lines.hero._fontSize, 20); eq(LW.lines.hero._fontFlags, "OUTLINE")

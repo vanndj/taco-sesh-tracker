@@ -355,9 +355,9 @@ test("the tooltip has honor and reputation cards once earned", function()
     s.stats.honor, s.stats.honorKills = 2700, 41
     ns:Fire("REP", SG, "Stormpike Guard", 1125); ns:Fire("REP", 87, "Bloodsail Buccaneers", -25)
     ns.LiveWindow:ShowTooltip(ns.LiveWindow.frame)
-    eq(tipCard(ns, "honor"), "Honor | +2,700\n1,800/hr | First one recorded\n11,900 / 25,000 | Cap in 7h 16m\n"
+    eq(tipCard(ns, "honor"), "Honor | +2,700\n1,800/hr | The only session with honor\n11,900 / 25,000 | Cap in 7h 16m\n"
         .. "Honorable kills | 41 | 27/hr\nKilling blows | 0 | 0/hr")
-    eq(tipCard(ns, "rep"), "Stormpike Guard | +1,125\n750/hr | First one recorded\nHonored 5,400 / 12,000 | Revered in 8h 48m\n"
+    eq(tipCard(ns, "rep"), "Stormpike Guard | +1,125\n750/hr | The only session with this rep\nHonored 5,400 / 12,000 | Revered in 8h 48m\n"
         .. "Bloodsail Buccaneers | -25 | -17/hr")
     s.stats.rankPoints = 150; mock.honor.quantity = 25000; ns.LiveWindow:Refresh()
     local tip = tipCard(ns, "honor")
@@ -384,8 +384,10 @@ local function open(ns, tab) ns.History:Toggle(); if tab then ns.History:SetTab(
 
 test("a battleground's card shows its icon, length and honor per hour", function()
     local ns = boot(setup()); enterBG(); local run = ns.Session:ActiveRun(); run.played = 1440; run.stats.honor = 790
+    local s = session(ns, 1440); s.stats.honor = 790 -- the session holds what its runs earned
     ns.Session:StartRun("Farm", "manual"); local H = open(ns, "honor")
-    eq(listText(H.runs), "Runs in this session\nWarsong Gulch | 24m | 2k/hr\nFarm | 0s | none")
+    local at = date("%H:%M", run.start)
+    eq(listText(H.runs), "Runs in this session | 2\nWarsong Gulch | " .. at .. "  24m | 2k/hr\nFarm | " .. date("%H:%M", ns.Session:ActiveRun().start) .. "  0s | none")
     local banner; for _, path in ipairs(mock.textures) do banner = banner or tostring(path):find("INV_BannerPVP_02") end; ok(banner)
 end)
 
@@ -393,7 +395,8 @@ test("the tabs show the session's main rates", function()
     local ns, s = record({ honor = 2970 }); s.stats.gold.loot = 180000; s.stats.xp.kill = 5400
     ns:Fire("REP", 890, "Silverwing Sentinels", 90); s.stats.loot.count = 46
     local H = open(ns); local function tab(k) return plain(H.tabs[k].value:GetText()) end
-    eq(tab("xp"), "3.6k/hr"); eq(tab("honor"), "2k/hr"); eq(tab("gold"), "12g/hr"); eq(tab("rep"), "60/hr"); eq(tab("loot"), "46 items")
+    eq(tab("xp"), "3.6k/hr"); eq(tab("honor"), "2k/hr"); eq(tab("gold"), "12g/hr"); eq(tab("rep"), "60/hr"); eq(tab("loot"), "31/hr")
+    H:SetPerHour(false); eq(tab("xp"), "5.4k"); eq(tab("honor"), "3k"); eq(tab("gold"), "18g"); eq(tab("rep"), "90"); eq(tab("loot"), "46 items")
 end)
 
 test("honor and reputation details only when earned", function()
@@ -403,7 +406,7 @@ test("honor and reputation details only when earned", function()
     H:SetTab("rep"); eq(listText(H.breakdown), "No reputation in this session.")
     s.played = 1440; s.stats.honor, s.stats.honorKills, s.stats.rankPoints = 780, 11, 150; s.stats.gold.loot = 1000
     ns:Fire("REP", 890, "Silverwing Sentinels", 70)
-    H:SetTab("honor"); eq(plain(H.record.number:GetText()), "1,950"); eq(plain(H.record.second:GetText()), "+780 in total")
+    H:SetTab("honor"); eq(plain(H.record.number:GetText()), "1,950"); eq(plain(H.record.amount:GetText()), "+780 in total")
     eq(listText(H.breakdown), "Player kills\nHonorable kills | 11 | 28/hr\nRank Points | 150 | 375/hr")
     H:SetTab("rep"); eq(listText(H.breakdown), "Factions\nSilverwing Sentinels | +70 | 175/hr")
     H:SetTab("gold"); eq(listText(H.breakdown), "Earned | 10\nLooted | 100% | 10 | 25/hr\nNet | +10")

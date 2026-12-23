@@ -2,8 +2,8 @@
 -- frames. Nothing here changes a saved record.
 --
 -- An entry is { kind = "session" or "run", record, session, current }.
--- A query `q` is what the window is set to: { tab, faction, perHour, scope = "sessions" or "runs", session }.
--- `session` keeps the runs scope to the runs of that one session.
+-- A query `q` is what the window is set to: { tab, faction, perHour, scope = "sessions" or "runs" }, `scope`
+-- being what the bars are.
 local _, ns = ...
 local D = {}
 ns.HistoryData = D
@@ -42,6 +42,8 @@ local KINDS = {
 }
 
 local function round(n) return math.floor(n + 0.5) end
+
+function D.KindName(record) return (KINDS[record.kind] or KINDS.manual).name end
 
 local function kindOf(record) return KINDS[record.kind] or KINDS.manual end
 
@@ -256,27 +258,37 @@ local function dayAndTime(e)
     return D.Day(e) .. (t > 0 and ", " .. date("%H:%M", t) or "")
 end
 
--- A session in the picker and its list: the day and start time, what it was about and how long it took.
-local function pickerParts(e)
+-- "Dec 27"
+function D.MonthDay(t) return date("%b ", t) .. tonumber(date("%d", t)) end
+
+-- "Today" or "Dec 27", where there is little room
+function D.DayShort(e)
+    return D.DayText(e) == "Today" and "Today" or D.MonthDay(startOf(e))
+end
+
+-- "Today", "Yesterday" or "Sat, Dec 27"
+function D.DayText(e)
     local t, now = startOf(e), time()
     local noonBefore = now - (tonumber(date("%H", now)) + 12) * 3600 -- around noon, so a clock change can't move the day
     local on = date("%Y%j", t)
-    local day = on == date("%Y%j", now) and "Today" or on == date("%Y%j", noonBefore) and "Yesterday" or D.Day(e)
-    if t > 0 then day = day .. " " .. date("%H:%M", t) end
-    return day, D.Title(e), Format.Duration(e.record.played)
+    return on == date("%Y%j", now) and "Today" or on == date("%Y%j", noonBefore) and "Yesterday" or D.Day(e)
 end
 
--- The selected session, in the picker. `name`: the owner's name, shortened to fit; `title`: the
--- same for what it was about.
-function D.PickerText(e, name, title)
-    local day, about, length = pickerParts(e)
-    return "Session: " .. (e.who and D.Who(e, name) .. ", " or "") .. day .. ", " .. (title or about) .. ", " .. length
+-- "Today 20:11": when a session or run began.
+function D.When(e)
+    local t = startOf(e)
+    return D.DayText(e) .. (t > 0 and date(" %H:%M", t) or "")
 end
 
--- A row of the open list.
+-- The same inside a sentence: "yesterday 20:11".
+function D.WhenInside(e)
+    return (D.When(e):gsub("^Today", "today"):gsub("^Yesterday", "yesterday"))
+end
+
+-- A row of the list of sessions, or of runs.
 function D.MenuText(e, hex)
-    local day, title, length = pickerParts(e)
-    return (e.who and e.who .. "  " or "") .. GREY .. day .. "|r  |cff" .. hex .. title .. "|r  " .. GREY .. length .. "|r"
+    return (e.who and e.who .. "  " or "") .. GREY .. D.When(e) .. "|r  |cff" .. hex .. D.Title(e) .. "|r  " .. GREY .. Format.Duration(e.record.played)
+        .. (e.kind == "run" and D.ResultText(e) or "") .. "|r"
 end
 
 ---------------------------------------------------------------------------
@@ -376,19 +388,18 @@ end
 -- The chart
 ---------------------------------------------------------------------------
 local function inScope(e, q)
-    if q.session and e.session ~= q.session then return false end
     return e.kind == (q.scope == "runs" and "run" or "session")
 end
 
 -- The records that get a bar, newest first; how many there are in all; and how many earned the stat.
--- A single session's runs all get one, earned or not. Runs are saved oldest first inside their session.
+-- Runs are saved oldest first inside their session.
 function D.Pool(entries, q)
     local bars, total, earned = {}, 0, 0
     local function take(e)
         total = total + 1
         local has = Amount(e.record.stats, q.tab, q.faction) ~= 0
-        if not has and not q.session then return end
-        if has then earned = earned + 1 end
+        if not has then return end
+        earned = earned + 1
         if Value(e, q) then bars[#bars + 1] = e end
     end
     local i = 1
@@ -440,28 +451,33 @@ function D.Scale(bars, q)
 end
 
 -- The word after "earned"; without a faction there is no "this rep" to speak of.
-local function earnedWord(q)
+function D.EarnedWord(q)
     return q.tab == "rep" and not q.faction and "reputation" or TEXT[q.tab].earned
 end
+
+-- "earned honor"; jumps aren't earned.
+function D.EarnedText(q) return (q.tab == "jumps" and "had " or "earned ") .. D.EarnedWord(q) end
 
 -- "7 of 29 earned honor", when some have no bar.
 function D.EarnedNote(q, total, earned)
     if earned == 0 or earned == total then return nil end
-    return earned .. " of " .. total .. " earned " .. earnedWord(q)
+    return earned .. " of " .. total .. " " .. D.EarnedText(q)
 end
 
 -- Why there are no bars. `part`: the chart covers a filter or all characters, not one character's whole history.
 function D.EmptyChart(q, total, earned, part)
     local runs = q.scope == "runs"
-    if part and total == 0 then return "No dungeon or battleground runs here" end
+    if part and total == 0 then
+        return runs and "No dungeon or battleground runs here" or "Only archived sessions here: their totals are kept, but not a bar for each"
+    end
     if total == 0 then return runs and "No dungeon or battleground runs yet" or "No sessions yet" end
-    if earned > 0 or q.session then return "Less than a minute of active play, too soon for a rate" end
+    if earned > 0 then return "Less than a minute of active play, too soon for a rate" end
     if part then
         local what = runs and "run" or "session"
-        return (total == 1 and "This " .. what .. " hasn't earned " or "None of these " .. total .. " " .. what .. "s earned ") .. earnedWord(q)
+        return (total == 1 and "This " .. what .. " hasn't earned " or "None of these " .. total .. " " .. what .. "s earned ") .. D.EarnedWord(q)
     end
-    if total == 1 then return "Your only " .. (runs and "run" or "session") .. " hasn't earned " .. earnedWord(q) end
-    return "None of your " .. total .. (runs and " runs" or " sessions") .. " earned " .. earnedWord(q)
+    if total == 1 then return "Your only " .. (runs and "run" or "session") .. " hasn't earned " .. D.EarnedWord(q) end
+    return "None of your " .. total .. (runs and " runs" or " sessions") .. " earned " .. D.EarnedWord(q)
 end
 
 -- One label per day, left to right: { text, count } where count is its number of bars.
@@ -489,7 +505,7 @@ function D.BarLines(e, q)
     local r = e.record
     local lines = {
         D.Title(e),
-        dayAndTime(e) .. ", " .. Format.Played(r),
+        dayAndTime(e) .. ", " .. Format.Played(r) .. (e.kind == "run" and D.ResultText(e) or ""),
         TEXT[q.tab].name .. ": " .. D.Full(q.tab, Value(e, q)) .. (q.perHour and "/hr" or ""),
     }
     if D.IsShort(e, q) then lines[4] = under10(e) .. ", so it doesn't set the scale." end
@@ -645,6 +661,40 @@ function D.Finished(e)
     if r.kind == "battleground" then return wholeMatch(r) end
     if r.kind == "dungeon" or r.kind == "raid" then return fullClear(r) end
     return false
+end
+
+-- How many of the bosses that are always there died in a dungeon or raid run, and how many there are; nil
+-- when that isn't known.
+function D.BossCount(e)
+    local r = e.record
+    if e.kind ~= "run" or r.kind ~= "dungeon" and r.kind ~= "raid" or type(r.bosses) ~= "table" then return nil end
+    local data, wings = r.bosses.map and ns.BossData[r.bosses.map], wingsOf(r)
+    if not data or not wings and hasWings(r.bosses.map) then return nil end
+    local dead, inRun, killed, all = {}, {}, 0, 0
+    for _, kill in ipairs(killsOf(r)) do dead[kill.name] = true end
+    for _, wing in ipairs(wings or {}) do inRun[wing] = true end
+    for _, boss in ipairs(data.bosses) do
+        if (not boss.wing or inRun[boss.wing]) and not (boss.rare or boss.optional or boss.faction) then
+            all = all + 1
+            if dead[boss.name] then killed = killed + 1 end
+        end
+    end
+    if all == 0 then return nil end
+    return killed, all
+end
+
+-- How a run went, to follow its name or length: ", won", ", full clear", ", 3 of 5 bosses"; "" when that isn't known.
+function D.ResultText(e)
+    local r = e.record
+    if r.kind == "battleground" then
+        local text = ({ win = ", won", loss = ", lost", draw = ", draw", left = ", left early" })[r.result]
+        return text or ""
+    end
+    if D.IsLive(e) then return "" end
+    if D.Finished(e) then return ", full clear" end
+    local killed, all = D.BossCount(e)
+    if not killed or killed == all then return "" end -- all dead, but not all in this run
+    return ", " .. killed .. " of " .. all .. " bosses"
 end
 
 -- The selected run's place over all of the character's runs, archived ones included: { name, runs, timed, best,
@@ -822,13 +872,13 @@ function D.Compare(e, q, peers)
     local usual, v = D.Usual(peers, q), Value(e, q)
     local run = e.kind == "run"
     if not usual then
-        if not run then return GREY .. "First one recorded|r" end
+        if not run then return GREY .. "The only session with " .. D.EarnedWord(q) .. "|r" end
         return GREY .. "No other " .. D.PlaceName(e) .. " run with " .. TEXT[q.tab].earned .. " yet|r"
     end
     if usual <= 0 or v < 0 then return nil end
     local percent = round((v / usual - 1) * 100)
     local yours = run and (whose(e) .. " usual " .. D.PlaceName(e)) or e.name and whose(e) .. " usual" or "usual"
-    if percent == 0 then return GREEN .. "Right at " .. ((run or e.name) and yours or "your usual") .. "|r" end
+    if percent == 0 then return "Right at " .. ((run or e.name) and yours or "your usual") end
     if percent < 0 then return RED .. -percent .. "% below " .. yours .. "|r" end
     return GREEN .. percent .. "% above " .. yours .. "|r"
 end
@@ -880,42 +930,11 @@ function D.FirstTab(e)
     return "xp"
 end
 
-local function levels(r)
+-- ", level 23 to 24"
+function D.Levels(r)
     local first, last = tonumber(r.startLevel) or tonumber(r.endLevel), tonumber(r.endLevel)
     if not first then return "" end
     return ", level " .. first .. (last and last > first and (" to " .. last) or "")
-end
-
--- Texts of the left column. Without the stat there is no number, and nothing after it.
-function D.Record(e, q, peers)
-    local r, tab = e.record, q.tab
-    local out = { title = D.Title(e) }
-    if e.kind == "run" then
-        out.status = kindOf(r).name .. ", " .. D.Day(e)
-    else
-        out.status = e.current and (ACCENT .. "Playing now|r") or dayAndTime(e)
-    end
-    out.played = "Played " .. Format.Played(r) .. (e.kind == "session" and levels(r) or "")
-    if e.who then
-        local rest = out.status
-        out.status = e.who .. ", " .. rest
-        out.owned = function(name) return D.Who(e, name) .. ", " .. rest end -- the same with a shortened name
-    end
-    local deaths = Format.Deaths(r.stats.deaths)
-    if deaths then out.played = out.played .. ", " .. deaths end
-
-    local n = Amount(r.stats, tab, q.faction)
-    if n == 0 then return out end
-    out.number = D.Full(tab, Value(e, q))
-    out.unit = TEXT[tab].unit .. (q.perHour and " / hr" or "")
-    local what = tab == "rep" and r.stats.rep[q.faction].name or tab == "gold" and "earned" or q.perHour and "in total" or ""
-    local other = q.perHour and D.Signed(tab, n) or perHour(n, r, function(v) return D.Full(tab, v) end)
-    out.second = other .. (what ~= "" and (" " .. GREY .. what .. "|r") or "")
-    local net = Stats.NetGold(r.stats)
-    if tab == "gold" and net ~= n then out.net = D.Signed("gold", net) .. GREY .. " net, with mail and spending|r" end
-    out.compare = D.Compare(e, q, peers)
-    out.rank = D.Rank(e, q, peers)
-    return out
 end
 
 -- { name, win, total } of each battleground over all of the character's matches won or lost,
@@ -948,143 +967,6 @@ function D.WinRates(entries)
 end
 
 -- Said on hover over the auction rows.
+D.FARM_TIP = { "Farm value", "Looted coin, quest gold, and looted items", "at vendor price." }
 D.AUCTION_TIP = { "Farm value (auction)", "Loot at Auctionator's last scanned prices,",
     "before the auction house cut: an estimate.", "Items without one count at vendor price." }
-
--- Rows of the middle column: { head = true, text, value } for a heading, { note = true, text },
--- or a line with text, color, share, value, rate, and `faction` or `link` when it can be clicked.
--- `lifetime` is the character's lifetime jumps record, if it has one (see Jumps.lua).
--- `entries` are the character's records, for the win rates over all matches.
-function D.Breakdown(e, q, maxLevel, lifetime, entries)
-    local st, tab = e.record.stats, q.tab
-    local rows = {}
-    local function head(text, value) rows[#rows + 1] = { head = true, text = text, value = value } end
-    local function note(text) rows[#rows + 1] = { note = true, text = text } end
-    local function line(text, value, rate) rows[#rows + 1] = { text = text, value = value, rate = rate } end
-    local function count(text, n) line(text, Format.Number(n), perHour(n, e.record, Format.Number)) end
-    local function nothing(extra)
-        note("No " .. TEXT[tab].none .. " in this " .. (e.kind == "run" and "run" or "session") .. "." .. (extra or ""))
-    end
-    local function sources(total, fmt)
-        for _, part in ipairs(D.Parts(st, tab)) do
-            if part.amount ~= 0 then
-                rows[#rows + 1] = { text = part.text, color = part.color, share = round(part.amount / total * 100) .. "%",
-                    value = D.Full(tab, part.amount), rate = perHour(part.amount, e.record, fmt) }
-            end
-        end
-    end
-
-    if tab == "xp" then
-        local total = Amount(st, tab)
-        if total == 0 then
-            local level = tonumber(e.session.startLevel)
-            nothing(level and maxLevel and level >= maxLevel and (" You were already level " .. level .. ".") or nil)
-            return rows
-        end
-        head("Where it came from")
-        sources(total, Format.Short)
-        head("Also")
-        count("Mobs killed", st.kills)
-    elseif tab == "honor" then
-        local matches = Stats.Matches(e.kind == "run" and { e.record } or e.record.runs)
-        local fought = matches.played + matches.left + matches.unknown > 0
-        if not fought and not Stats.HasHonor(st) and st.rankPoints <= 0 then nothing() return rows end
-        head("Player kills")
-        count("Honorable kills", st.honorKills)
-        if st.killingBlows > 0 then count("Killing blows", st.killingBlows) end
-        if not st.deaths then
-            line("Deaths", GREY .. "not recorded|r")
-        elseif st.deaths > 0 then
-            count("Deaths", st.deaths)
-        end
-        if st.rankPoints > 0 then count("Rank Points", st.rankPoints) end
-        if fought and e.kind == "run" then
-            head("Battleground", Format.Result(e.record, GREY))
-        elseif fought then
-            local text = Format.Matches(matches, ", ")
-            if matches.left > 0 then text = text .. (text ~= "" and ", " or "") .. matches.left .. " left early" end
-            head("Battlegrounds", text)
-            if matches.winRuns > 0 then line("Honor per win", Format.Number(matches.winHonor / matches.winRuns)) end
-            if matches.lossRuns > 0 then line("Honor per loss", Format.Number(matches.lossHonor / matches.lossRuns)) end
-        end
-        if matches.left > 0 then note("A match you leave isn't a loss.") end
-        if matches.unknown > 0 and matches.played + matches.left == 0 then
-            note(matches.old > 0 and "Played before results were saved." or "The game didn't say who won.")
-        end
-        local rates = fought and D.WinRates(entries or {}) or {}
-        if #rates > 0 then head(e.name and "All of " .. whose(e) .. " matches" or "All your matches", "won") end
-        for _, x in ipairs(rates) do
-            line(x.name, x.win .. " of " .. x.total, round(x.win / x.total * 100) .. "%")
-        end
-    elseif tab == "gold" then
-        local g, total = st.gold, Amount(st, tab)
-        if total == 0 then
-            nothing()
-        else
-            head("Earned", D.Full(tab, total))
-            sources(total, function(v) return D.Full(tab, v) end)
-        end
-        local extra = g.mail ~= 0 or g.other ~= 0 or g.spent ~= 0
-        if extra then
-            head("Not counted as earned")
-            if g.mail ~= 0 then line("Mail", D.Full(tab, g.mail)) end
-            if g.other ~= 0 then line("Other", D.Full(tab, g.other)) end
-            local repairs = g.repairs or 0
-            if repairs > 0 then line("Repairs", D.Full(tab, -repairs)) end
-            if g.spent ~= repairs then line(repairs > 0 and "Other spending" or "Spent", D.Full(tab, repairs - g.spent)) end
-        end
-        if extra or total ~= 0 then
-            line("Net", D.Signed(tab, Stats.NetGold(st)))
-            rows[#rows].total = true
-        end
-        local function farm(name, part, value, sum, tip)
-            if not value then
-                if total ~= 0 then
-                    head(name)
-                    note("Not recorded for this " .. (e.kind == "run" and "run" or "session") .. ".")
-                end
-            elseif value > 0 then
-                head(name, D.Full(tab, sum))
-                rows[#rows].tip = tip
-                line(part, D.Full(tab, value), perHour(value, e.record, function(v) return D.Full(tab, v) end))
-                rows[#rows].tip = tip
-            end
-        end
-        farm("Farm value", "Items (vendor)", st.lootValue, Stats.FarmValue(st))
-        -- An unknown value is only worth a mention while Auctionator is there to record it.
-        if ns.db.settings.showAuctionValue and (st.auctionValue or ns.Auction.Available()) then
-            farm("Farm value (auction)", "Items (auction)", st.auctionValue, Stats.FarmValueAuction(st), D.AUCTION_TIP)
-        end
-    elseif tab == "rep" then
-        local list = Stats.RepList(st)
-        if #list == 0 then nothing() return rows end
-        head("Factions")
-        for _, f in ipairs(list) do
-            line(f.name, D.Signed(tab, f.net), perHour(f.net, e.record, Format.Number))
-            rows[#rows].faction, rows[#rows].on = f.id, f.id == q.faction
-        end
-    elseif tab == "jumps" then
-        if st.jumps == 0 then
-            nothing()
-        else
-            head(e.kind == "run" and "This run" or "This session")
-            count("Jumps", st.jumps)
-            line("Best streak", Format.Number(st.jumpStreak))
-        end
-        if lifetime then
-            head("Lifetime")
-            line("Jumps", Format.Number(lifetime.jumps))
-            line("Best streak", Format.Number(lifetime.bestStreak))
-        end
-    else
-        local items = st.loot.notable
-        if st.loot.count == 0 and #items == 0 then nothing() return rows end
-        head("Notable items", #items > 0 and Format.Number(#items) or nil)
-        for _, link in ipairs(items) do
-            line(tostring(link))
-            rows[#rows].link = link
-        end
-        if #items == 0 then note("Nothing green or better.") end
-    end
-    return rows
-end
