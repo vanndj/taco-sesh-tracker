@@ -183,7 +183,7 @@ test("clicking a run switches the chart to runs, and the session's step goes bac
     eq(listText(H.runs), list)
     cards(H)[1]:Click(); eq(H.q.scope, "runs"); eq(H.selected.record.name, "Alterac Valley"); eq(text(H.chart.heading), "1 of 2 runs earned honor"); eq(#shownBars(H), 1)
     eq(listText(H.runs), list); eq(cards(H)[1].item.on, true); eq(cards(H)[2].item.on, false)
-    H.bar.steps.session:Click(); eq(H.q.scope, "sessions"); eq(H.selected.record, first); eq(#shownBars(H), 2)
+    H.bar.back.session:Click(); eq(H.q.scope, "sessions"); eq(H.selected.record, first); eq(#shownBars(H), 2)
 end)
 
 test("the toggles switch scope and mode", function()
@@ -429,7 +429,7 @@ test("with a run open the arrows step through the runs, also into other sessions
     H.bar.older:Click(); eq(H.selected.record, all[2].runs[1]); eq(H.q.scope, "runs")
     H.bar.older:Click(); eq(H.selected.record, all[3].runs[1]); eq(#shownBars(H), 2)
     eq(H.bar.older:IsEnabled(), false); eq(hover(H.bar.older), "This is the oldest run here")
-    H.bar.steps.session:Click(); eq(H.selected.record, all[3]); eq(H.q.scope, "sessions")
+    H.bar.back.session:Click(); eq(H.selected.record, all[3]); eq(H.q.scope, "sessions")
 end)
 
 test("the session menu lists them all and opens one", function()
@@ -440,7 +440,7 @@ test("the session menu lists them all and opens one", function()
     local items = {}
     MenuUtil = { CreateContextMenu = function(_, build) items = {}; build(nil, { CreateButton = function(_, t, fn) items[#items + 1] = { t = plain(t), fn = fn } end }) end }
     H:Toggle(); H:Select(1); local step = H.bar.steps.session
-    ok(text(step.label):find("^Session: today %d%d:%d%d, Level 20"), text(step.label)); step.pick:Click(); eq(#items, 4)
+    ok(text(step.label):find("^today %d%d:%d%d, Level 20"), text(step.label)); step.pick:Click(); eq(#items, 4)
     ok(items[1].t:find("^Today %d%d:%d%d  Level 20")); ok(items[2].t:find("^Yesterday %d%d:%d%d  Hunting  1h")); ok(items[3].t:find("Blackrock Spire x2", 1, true)); ok(items[4].t:find("Blackrock Spire + Stratholme", 1, true))
     ok(items[3].t:find("^" .. ns.HistoryData.Day(H:Entries()[3]):gsub("%p", "%%%0")))
     items[3].fn(); eq(H.selected.record, s[2]); ok(text(step.label):find("Blackrock Spire x2, 1h", 1, true), text(step.label))
@@ -461,7 +461,7 @@ end)
 
 test("a run with a damaged name doesn't break the session's step", function()
     local ns, H = withSaved(1); ns.char.sessions[1].runs = { run(ns, {}, "dungeon") }
-    H:Toggle(); ok(text(H.bar.steps.session.label):find("^Session: yesterday "), text(H.bar.steps.session.label))
+    H:Toggle(); ok(text(H.bar.steps.session.label):find("^yesterday "), text(H.bar.steps.session.label))
 end)
 
 local function withRuns()

@@ -1,6 +1,6 @@
 -- Taco Sesh Tracker: the top two rows of the history window. The top row says what is covered
 -- (character, days, activity); the "Showing" line under it names the one thing every number is about.
--- The steps of the line go from all of it down to a session or run, and the last one is lit.
+-- That is the first and only thing after the word, boxed; the ways back are at the line's right end.
 local _, ns = ...
 local B = {}
 ns.HistoryBar = B
@@ -10,9 +10,10 @@ local D, F, W, Theme, Format = ns.HistoryData, ns.HistoryFilter, ns.Widgets, ns.
 local MENU = "TacoSeshHistoryMenu"
 local GAP, CHARACTER, RANGE, WHAT, ARROW = 6, 194, 136, 170, 30 -- the widest each dropdown gets, its arrow included
 local LINE_X, LINE_Y, LINE_WIDTH, LINE_HEIGHT = 20, 43, 780, 28
-local FIRST, LIMIT = 62, LINE_WIDTH - 132 -- where the steps start, and end before Older and Newer
-local RANGE_MAX, SEPARATOR, PICK = 400, 14, 20 -- the widest the first step gets, the room between two, the arrow part
-local PAD = 16 -- around a step's label
+local FIRST, LIMIT = 62, LINE_WIDTH - 140 -- where what is shown starts, and where the line ends before Older and Newer
+local RANGE_MAX, PICK = 400, 20 -- the widest all of it gets, and the arrow part
+local PICK_GAP, BACK_GAP, CLEAR, BACK_MAX = 8, 6, 12, 160 -- before "Pick a ...", between the ways back, before them
+local PAD = 16 -- around a button's label
 
 local function grey(text) return D.GREY .. text .. "|r" end
 
@@ -165,46 +166,37 @@ end
 ---------------------------------------------------------------------------
 -- The "Showing" line
 ---------------------------------------------------------------------------
--- A part of the line: a button that is boxed while it is lit.
+-- A part of what is shown: a boxed button.
 local function part(line, onClick)
     local b = CreateFrame("Button", nil, line)
     b.fill, b.border = W.Box(b, "controls.tabActiveFill", "controls.tabActiveBorder")
-    b.hover = W.Highlight(b, "controls.highlight", 1)
+    if onClick then W.Highlight(b, "controls.highlight", 1) end -- without a menu it leads nowhere
     b:SetScript("OnClick", onClick)
     b:Hide()
     return b
 end
 
-local function light(b, lit)
-    b.fill:SetShown(lit)
-    b.border:SetShown(lit)
-end
-
-local function stepButton(line, onClick, tip)
-    local b = part(line, onClick)
-    b.label = W.Text(b, "body")
+-- What is shown: its name, and for a session or run an arrow to pick another. Both open `menu`.
+local function shownPart(line, menu, tip)
+    local b = part(line, menu)
+    b.label = W.Text(b, "body", "text.value")
     b.label:SetPoint("LEFT", 8, 0)
     W.Tooltip(b, function(self)
         local lines = tip()
         if self.full then lines[#lines + 1] = self.full end
         return lines
     end)
-    return b
-end
-
-local function arrowPart(line, menu)
-    local b = part(line, menu)
-    b.triangle = W.Triangle(b, "down", 4)
-    b.triangle:SetPoint("CENTER")
-    W.Tooltip(b, function() return { "Pick another" } end)
+    if not menu then return b end
+    b.pick = part(line, menu)
+    b.pick.triangle = W.Triangle(b.pick, "down", 4)
+    b.pick.triangle:SetPoint("CENTER")
+    W.Tooltip(b.pick, function() return { "Pick another" } end)
     return b
 end
 
 local function sessionTip()
     local e = B.session
-    local name = D.Title(e) .. ", " .. Format.Duration(e.record.played)
-    if B.sub.kind == "session" then return { D.When(e), name } end
-    return { "Back to the whole session", name }
+    return { D.When(e), D.Title(e) .. ", " .. Format.Duration(e.record.played) }
 end
 
 local function runTip()
@@ -213,9 +205,32 @@ local function runTip()
 end
 
 local function rangeTip()
-    if B.sub.kind ~= "range" then return { "Back to all of these" } end
     if B.count == 1 then return { "Everything below is about this " .. B.view.unit .. "." } end
     return { "Everything below is about these " .. ns.HistorySubject.Plural(B.count, B.view.unit) .. "." }
+end
+
+-- A way back: a quiet button toward the right end of the line. `full` is its label when that was shortened.
+local function backButton(line, onClick, tip)
+    local b = W.Button(line, 80, 20, "", "controls.dropdownFill", "controls.dropdownBorder", "small")
+    Theme:TextColor(b.label, "text.label")
+    b:SetScript("OnClick", onClick)
+    W.Tooltip(b, function(self)
+        local lines = tip()
+        if self.full then lines[#lines + 1] = self.full end
+        return lines
+    end)
+    b:Hide()
+    return b
+end
+
+local function backSessionTip()
+    local e = B.session
+    return { "Back to the whole session", D.Title(e) .. ", " .. Format.Duration(e.record.played) }
+end
+
+local function backRangeTip()
+    local n, unit = B.count, B.view.filter.kind and "run" or "session"
+    return { "Back to " .. (n == 1 and "" or "all ") .. ns.HistorySubject.Plural(n, unit) }
 end
 
 -- Older (way 1) or Newer (-1): they stay at the right end, so they can be clicked again and again.
@@ -247,21 +262,15 @@ function B:CreateLine(content)
     W.Place(showing, 9, 0, 50, 26)
     showing:SetText("Showing")
 
-    local steps = {}
-    self.steps = steps
-    steps.range = stepButton(line, function()
-        if B.sub.kind ~= "range" then ns.History:GoRange() end
-    end, rangeTip)
-    -- A step opens its menu when it is lit, and is gone back to when it isn't.
-    steps.session = stepButton(line, function(self)
-        if B.sub.kind == "session" then sessionMenu(self) else ns.History:SelectEntry(B.session) end
-    end, sessionTip)
-    steps.session.pick = arrowPart(line, sessionMenu)
-    steps.run = stepButton(line, runMenu, runTip)
-    steps.run.pick = arrowPart(line, runMenu)
-
-    self.separators = {}
-    for i = 1, 2 do self.separators[i] = W.Triangle(line, "right", 5) end
+    self.steps = {
+        range = shownPart(line, nil, rangeTip),
+        session = shownPart(line, sessionMenu, sessionTip),
+        run = shownPart(line, runMenu, runTip),
+    }
+    self.back = {
+        session = backButton(line, function() ns.History:SelectEntry(B.session) end, backSessionTip),
+        range = backButton(line, function() ns.History:GoRange() end, backRangeTip),
+    }
 
     local pick = W.Button(line, 100, 22, "", "controls.dropdownFill", "controls.dropdownBorder")
     Theme:TextColor(pick.label, "text.label")
@@ -280,9 +289,9 @@ function B:CreateLine(content)
     self.newer = stepper(line, -1, "Newer", LINE_WIDTH - 64, 2, "right", 49)
 end
 
--- Puts a step at `x` with `text`, at most `room` wide, and returns where it ends. `owner`: the entry
--- whose name comes first, shortened before the rest is cut.
-local function drawStep(b, x, room, lit, text, owner)
+-- Shows what the line names, right after "Showing", at most `room` wide, and returns where it ends.
+-- `owner`: the entry whose name comes first, shortened before the rest is cut.
+local function drawShown(b, room, text, owner)
     local label, max = b.label, math.max(1, room - PAD)
     local full = owner and D.Who(owner) .. " " .. text or text
     label:SetWidth(0)
@@ -299,25 +308,33 @@ local function drawStep(b, x, room, lit, text, owner)
             label:SetWidth(max)
         end
     end
-    Theme:TextColor(label, lit and "text.value" or "text.label")
-    light(b, lit)
-    W.Place(b, x, 2, width + PAD, 22)
+    W.Place(b, FIRST, 2, width + PAD, 22)
     b:Show()
-    return x + width + PAD
+    local stop = FIRST + width + PAD
+    if b.pick then
+        W.Place(b.pick, stop - 1, 2, PICK, 22) -- the two share a border
+        b.pick:Show()
+        stop = stop - 1 + PICK
+    end
+    return stop
 end
 
-local function drawArrowPart(b, x, lit)
-    light(b, lit)
-    W.Place(b, x - 1, 2, PICK, 22) -- the two share a border
+-- Puts a way back so that it ends at `stop`, and returns where it starts.
+local function drawBack(b, stop, text)
+    local width = W.Fit(b.label, text, LINE_WIDTH)
+    b.full = nil
+    if width > BACK_MAX - PAD then
+        width, b.full = W.Fit(b.label, "Back", BACK_MAX - PAD), text
+    end
+    W.Place(b, stop - width - PAD, 3, width + PAD, 20)
     b:Show()
-    return x - 1 + PICK
+    return stop - width - PAD
 end
 
-local function drawSeparator(i, x)
-    local s = B.separators[i]
-    W.Place(s, x + 5, 9)
-    s:Show()
-    return x + SEPARATOR
+-- "Back to all time", "Back to yesterday", "Back to Dec 9 - 15": the days the top row has.
+local function backText(filter)
+    local days = F.RangeText(filter):gsub("^All", "all"):gsub("^Today", "today"):gsub("^Yesterday", "yesterday")
+    return "Back to " .. days
 end
 
 local function drawStepper(b, way, art)
@@ -330,85 +347,54 @@ end
 function B:DrawLine(sub, q)
     local S, v = ns.HistorySubject, sub.view
     self.sub, self.view, self.q = sub, v, q
-    local steps, filter = self.steps, v.filter
-    local lit = sub.kind == "range"
+    local steps, back, filter = self.steps, self.back, v.filter
+    local kind = sub.kind
 
     -- How many the range holds, archived sessions included.
-    local count = lit and sub.count or F.Count(v)
+    local count = kind == "range" and sub.count or F.Count(v)
     self.count = count
-    local amount
-    if lit then
-        amount = count == 0 and "no " .. v.unit .. "s" or S.Plural(count, v.unit)
-    else
-        amount = filter.kind and S.Plural(count, "run") or Format.Number(count)
-    end
 
     local session
-    if not lit then
-        if sub.kind == "session" then
-            session = sub.entry
-        elseif not filter.kind then
-            session = v.byRecord[sub.entry.session]
-        end
+    if kind == "session" then
+        session = sub.entry
+    elseif kind == "run" and not filter.kind then
+        session = v.byRecord[sub.entry.session]
     end
     self.session = session
 
     -- Only the ones not used: hiding a button for a moment closes its tooltip and loses a click on it.
-    if not session then
-        steps.session:Hide()
-        steps.session.pick:Hide()
+    for key, b in pairs(steps) do
+        if key ~= kind then
+            b:Hide()
+            if b.pick then b.pick:Hide() end
+        end
     end
-    if sub.kind ~= "run" then
-        steps.run:Hide()
-        steps.run.pick:Hide()
-    end
-    self.separators[1]:Hide()
-    self.separators[2]:Hide()
+    if kind == "range" then back.range:Hide() end
+    if not (kind == "run" and session) then back.session:Hide() end
 
     -- A button to pick one, after all of them, when there is one to pick.
     local pick = self.pick
     local records = v.unit == "run" and v.runs or v.sessions
     local pickWidth = 0
-    if lit and #records > 0 then
+    if kind == "range" and #records > 0 then
         pickWidth = W.Fit(pick.label, v.unit == "run" and "Pick a run" or "Pick a session", 150) + ARROW
     end
     pick:SetShown(pickWidth > 0)
 
-    local room = pickWidth > 0 and math.min(RANGE_MAX, LIMIT - FIRST - SEPARATOR - pickWidth) or RANGE_MAX
-    local x = drawStep(steps.range, FIRST, room, lit, S.RangeName(filter) .. " (" .. amount .. ")")
-    steps.range.hover:SetShown(not lit) -- lit, it leads nowhere
-    if pickWidth > 0 then
-        x = drawSeparator(1, x)
-        W.Place(pick, x, 2, pickWidth, 22)
-    end
-
-    local n = 0
-    if session then
-        n = n + 1
-        x = drawSeparator(n, x)
-        local open = sub.kind == "session"
-        local when = D.WhenInside(session)
-        local text, owner = "Session: " .. when, nil
-        if open then
-            text = when .. ", " .. D.Title(session) .. ", " .. Format.Duration(session.record.played)
-            if session.name then owner = session else text = "Session: " .. text end
-        end
-        x = drawStep(steps.session, x, LIMIT - x - (PICK - 1), open, text, owner)
-        x = drawArrowPart(steps.session.pick, x, open)
-    end
-    if sub.kind == "run" then
-        x = drawSeparator(n + 1, x)
+    if kind == "range" then
+        local room = pickWidth > 0 and math.min(RANGE_MAX, LIMIT - FIRST - PICK_GAP - pickWidth) or RANGE_MAX
+        local amount = count == 0 and "no " .. v.unit .. "s" or S.Plural(count, v.unit)
+        local stop = drawShown(steps.range, room, S.RangeName(filter) .. " (" .. amount .. ")")
+        if pickWidth > 0 then W.Place(pick, stop + PICK_GAP, 2, pickWidth, 22) end
+    else
+        -- The ways back first: the name gets all the room they leave.
+        local x = drawBack(back.range, LIMIT, backText(filter))
+        if kind == "run" and session then x = drawBack(back.session, x - BACK_GAP, "Back to session") end
         local e = sub.entry
-        local text = Format.Duration(e.record.played) .. D.ResultText(e)
-        if not filter.place then text = D.Title(e) .. ", " .. text end
-        local owner
-        if filter.kind then
-            -- Without a session step, the run says when.
-            owner = e.name and e or nil
-            text = (owner and D.WhenInside(e) or D.When(e)) .. ", " .. text
-        end
-        x = drawStep(steps.run, x, LIMIT - x - (PICK - 1), true, text, owner)
-        drawArrowPart(steps.run.pick, x, true)
+        local text, owner = D.WhenInside(e) .. ", " .. D.Title(e) .. ", " .. Format.Duration(e.record.played), nil
+        if kind == "run" then text = text .. D.ResultText(e) end
+        if e.name then owner = e end
+        drawShown(steps[kind], x - CLEAR - FIRST - (PICK - 1), text, owner)
     end
 
     drawStepper(self.older, 1, "controls.artStepLeft")

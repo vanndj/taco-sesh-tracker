@@ -86,14 +86,14 @@ local function opened(build)
     return ns, H
 end
 
-test("the session step says it is a session, and when it started", function()
+test("the session step says when it started", function()
     local _, H = opened(evening)
     local step = H.bar.steps.session
-    eq(text(step.label), "Session: today 20:11, Alterac Valley x3, 1h 34m")
+    eq(text(step.label), "today 20:11, Alterac Valley x3, 1h 34m")
     eq(step.full, nil); eq(step.label:IsTruncated(), false)
 end)
 
-test("the open list has the start time without the prefix", function()
+test("the open list has the start time", function()
     local ns, H = opened(evening)
     local menu = mock.installMenu()
     H.bar.steps.session.pick:Click()
@@ -117,7 +117,7 @@ test("a name that doesn't fit is cut in the line, and is whole on hover, in ever
         local step, key = H.bar.steps.session, theme.key
         ok(step.label:IsTruncated(), key .. ": long enough to be cut")
         ok(step.label._width + 16 == step._width, key .. ": the label stays in the step")
-        has(hover(step), "Session: today 20:11, " .. title); has(hover(step), title .. ", 1h 34m")
+        has(hover(step), "today 20:11, " .. title); has(hover(step), title .. ", 1h 34m")
         ok(step._points[1][2] + step._width + 19 <= H.bar.older._points[1][2], key .. ": the step ends before Older")
         if H.record.title:GetStringWidth() > 2 * H.record.title._width then has(hover(H.record.host), title) end
         for tab, b in pairs(H.tabs) do ok(b.value:GetStringWidth() <= b.value._width, key .. ": the " .. tab .. " tab") end
@@ -182,7 +182,7 @@ test("a long character name stays in its dropdown, and the session step stays wh
         local c, step = H.bar.character, H.bar.steps.session
         ok(c._width <= 194, theme.key .. ": the dropdown is " .. c._width)
         has(hover(c), "Bramblewick Longbottom-Thistlewood  Level 20")
-        eq(step.label:IsTruncated(), false, theme.key); ok(text(step.label):find("^Session: .+, Alterac Valley x3, 1h 34m$"), text(step.label))
+        eq(step.label:IsTruncated(), false, theme.key); ok(text(step.label):find("^.+ %d%d:%d%d, Alterac Valley x3, 1h 34m$"), text(step.label))
     end
 end)
 
@@ -192,7 +192,7 @@ test("an older session is told by its day and time", function()
     local label = H.bar.steps.session.label
     ok(label:GetStringWidth() <= label._width, "too wide: " .. text(label))
     local e = H.selected
-    eq(text(label), "Session: " .. ns.HistoryData.When(e) .. ", Alterac Valley x3, 1h 34m")
+    eq(text(label), ns.HistoryData.When(e) .. ", Alterac Valley x3, 1h 34m")
     local t = ns.char.sessions[1].start
     ok(text(label):find(date("%b ", t) .. tonumber(date("%d", t)) .. " ", 1, true), text(label))
 end)

@@ -38,14 +38,18 @@ end
 
 local STEPS = { "range", "session", "run" }
 
--- What the line says: the steps, the lit one in brackets.
+-- What the line says: what is shown, in brackets, and then the ways back in parentheses, left to right.
 local function line(H)
     local parts = {}
     for _, key in ipairs(STEPS) do
         local b = H.bar.steps[key]
-        if b:IsVisible() then parts[#parts + 1] = b.fill:IsShown() and "[" .. text(b.label) .. "]" or text(b.label) end
+        if b:IsVisible() then parts[#parts + 1] = "[" .. text(b.label) .. "]" end
     end
-    return table.concat(parts, " > ")
+    for _, key in ipairs({ "session", "range" }) do
+        local b = H.bar.back[key]
+        if b:IsVisible() then parts[#parts + 1] = "(" .. text(b.label) .. ")" end
+    end
+    return table.concat(parts, " ")
 end
 
 local function bars(H)
@@ -112,22 +116,22 @@ end
 test("the window opens on the newest session, and all it shows is about that", function()
     local H, ns = open()
     check(H, ns, "session", ns.char.sessions[1])
-    eq(#bars(H), 3); has(line(H), "All time (5) > ["); has(line(H), "yesterday")
+    eq(#bars(H), 3); ok(line(H):find("^%[yesterday "), line(H)); has(line(H), "] (Back to all time)")
     eq(text(H.record.title), ns.HistoryData.Title(H.selected)); has(listText(H.runs), AV); has(listText(H.runs), "Outside the runs")
 end)
 
-test("the first step goes to all of it, a bar to a session, a card to a run, the steps back", function()
+test("a way back goes to all of it, a bar to a session, a card to a run, and back again", function()
     local H, ns = open(); local s = ns.char.sessions
-    H.bar.steps.range:Click(); check(H, ns, "range"); eq(line(H), "[All time (5 sessions)]"); has(listText(H.runs), "Places by honor per hour")
+    H.bar.back.range:Click(); check(H, ns, "range"); eq(line(H), "[All time (5 sessions)]"); has(listText(H.runs), "Places by honor per hour")
     barOf(H, s[2]):Click(); check(H, ns, "session", s[2])
     card(H, AV):Click(); check(H, ns, "run", s[2].runs[1]); eq(#bars(H), 3)
-    H.bar.steps.session:Click(); check(H, ns, "session", s[2])
-    H.bar.steps.range:Click(); check(H, ns, "range")
+    H.bar.back.session:Click(); check(H, ns, "session", s[2])
+    H.bar.back.range:Click(); check(H, ns, "range")
 end)
 
 test("tabs, per hour or in total, and breakdown or zones leave the subject alone", function()
     local H, ns = open(); local s = ns.char.sessions
-    for _, move in ipairs({ function() H.bar.steps.range:Click() return "range" end, function() barOf(H, s[1]):Click() return "session", s[1] end,
+    for _, move in ipairs({ function() H.bar.back.range:Click() return "range" end, function() barOf(H, s[1]):Click() return "session", s[1] end,
         function() card(H, WSG):Click() return "run", s[1].runs[2] end }) do
         local kind, record = move()
         local was = line(H)
@@ -139,7 +143,7 @@ test("tabs, per hour or in total, and breakdown or zones leave the subject alone
     end
 end)
 
-test("changing the top row always goes to the first step", function()
+test("changing the top row always shows all of it", function()
     local H, ns = open(); local s = ns.char.sessions
     barOf(H, s[1]):Click(); pick(H.bar.range, "7 days"); check(H, ns, "range"); eq(line(H), "[7 days (3 sessions)]")
     barOf(H, s[2]):Click(); pick(H.bar.what, "All battlegrounds"); check(H, ns, "range"); has(line(H), "3 runs"); eq(#bars(H), 3)
@@ -153,13 +157,13 @@ test("Sessions and Runs move the open one along, and the line shows it", functio
     H.chart.scope.runs:Click(); check(H, ns, "run", s[1].runs[1])
     H.chart.scope.sessions:Click(); check(H, ns, "session", s[1])
     barOf(H, s[3]):Click(); eq(H.chart.scope.runs:IsEnabled(), false); has(hover(H.chart.scope.runs), "This session has no runs."); check(H, ns, "session", s[3])
-    H.bar.steps.range:Click(); H.chart.scope.runs:Click(); eq(H.q.scope, "runs"); eq(#bars(H), 3); eq(H.sub.kind, "range")
+    H.bar.back.range:Click(); H.chart.scope.runs:Click(); eq(H.q.scope, "runs"); eq(#bars(H), 3); eq(H.sub.kind, "range")
     pick(H.bar.what, "All battlegrounds"); eq(H.chart.scope.sessions:IsEnabled(), false); has(hover(H.chart.scope.sessions), "Pick Everything")
 end)
 
 test("a place in the list becomes the activity; a run leads back to its whole session", function()
     local H, ns = open(); local s = ns.char.sessions
-    H.bar.steps.range:Click(); card(H, AV):Click(); check(H, ns, "range"); eq(H.filter.place.name, AV); eq(#bars(H), 2)
+    H.bar.back.range:Click(); card(H, AV):Click(); check(H, ns, "range"); eq(H.filter.place.name, AV); eq(#bars(H), 2)
     has(listText(H.runs), "These runs, newest first")
     for _, row in ipairs(H.runs.rows) do if row:IsVisible() and row.item.entry and row.item.entry.record == s[2].runs[1] then row:Click() break end end
     check(H, ns, "run", s[2].runs[1])
@@ -171,7 +175,7 @@ test("Older and Newer step what the line names, and are greyed at the ends", fun
     H.bar.older:Click(); check(H, ns, "session", s[2]); H.bar.newer:Click(); check(H, ns, "session", s[1])
     H.bar.newer:Click(); check(H, ns, "session", ns.char.current); eq(H.bar.newer:IsEnabled(), false); has(hover(H.bar.newer), "newest session")
     barOf(H, s[1]):Click(); card(H, AV):Click(); H.bar.older:Click(); eq(H.sub.kind, "run")
-    H.bar.steps.range:Click(); eq(H.bar.older:IsEnabled(), false); has(hover(H.bar.older), "Pick Today, 7 days or 30 days")
+    H.bar.back.range:Click(); eq(H.bar.older:IsEnabled(), false); has(hover(H.bar.older), "Pick Today, 7 days or 30 days")
     pick(H.bar.range, "7 days"); eq(H.bar.newer:IsEnabled(), false); H.bar.older:Click()
     check(H, ns, "range"); eq(H.filter.back, 1); eq(#bars(H), 1); has(line(H), "(1 session)")
     H.bar.newer:Click(); eq(H.filter.back, nil); eq(#bars(H), 2)
@@ -182,7 +186,7 @@ test("the menus of the steps pick a session or a run", function()
     local H, ns = open(); local s = ns.char.sessions
     eq(#menuOf(H.bar.steps.session.pick), 5)
     menuOf(H.bar.steps.session.pick)[3].func(); check(H, ns, "session", s[2])
-    H.bar.steps.range:Click(); eq(text(H.bar.pick.label), "Pick a session"); menuOf(H.bar.pick)[2].func(); check(H, ns, "session", s[1])
+    H.bar.back.range:Click(); eq(text(H.bar.pick.label), "Pick a session"); menuOf(H.bar.pick)[2].func(); check(H, ns, "session", s[1])
     card(H, WSG):Click(); pick(H.bar.steps.run.pick, DM); check(H, ns, "run", s[1].runs[3])
     pick(H.bar.what, "All battlegrounds"); eq(text(H.bar.pick.label), "Pick a run"); pick(H.bar.pick, WSG); check(H, ns, "run", s[1].runs[2])
 end)
@@ -232,7 +236,7 @@ end)
 test("the second-by-second refresh keeps the subject and only moves the session being played", function()
     local H, ns = open(); local s = ns.char.sessions
     ns.char.current.stats.honor = 50; Tick(120)
-    H.bar.steps.range:Click(); Tick(3); check(H, ns, "range")
+    H.bar.back.range:Click(); Tick(3); check(H, ns, "range")
     barOf(H, s[2]):Click(); Tick(3); check(H, ns, "session", s[2])
     card(H, AV):Click(); Tick(3); check(H, ns, "run", s[2].runs[1])
 end)
@@ -255,10 +259,10 @@ test("the runs of a whole type say their day, a period without runs says so, and
     H.tabs.jumps:Click(); has(text(H.record.none), "in this session.")
 end)
 
-test("the steps in use are never hidden for a moment by the refresh: that would lose a click", function()
+test("the parts in use are never hidden for a moment by the refresh: that would lose a click", function()
     local H, ns = open(); card(H, AV):Click()
     local hidden = 0
-    for _, b in ipairs({ H.bar.steps.range, H.bar.steps.session, H.bar.steps.session.pick, H.bar.steps.run, H.bar.steps.run.pick, H.bar.older }) do
+    for _, b in ipairs({ H.bar.back.session, H.bar.back.range, H.bar.steps.run, H.bar.steps.run.pick, H.bar.older }) do
         ok(b:IsVisible()); b:SetScript("OnHide", function() hidden = hidden + 1 end)
     end
     ns.char.current.stats.honor = 5; Tick(5); eq(hidden, 0)
@@ -267,7 +271,7 @@ end)
 test("the left column ends above the button to the whole session", function()
     local H = open(); pick(H.bar.what, "All battlegrounds"); barOf(H, H:View().runs[1].record):Click()
     eq(H.record.host._height, 174); eq(H.record.host._points[1][3] - 174, H.sessionButton._points[1][3] + 5)
-    H.bar.steps.range:Click(); eq(H.record.host._height, 204)
+    H.bar.back.range:Click(); eq(H.record.host._height, 204)
 end)
 
 test("all characters at one place: the dashes are per character", function()
@@ -276,4 +280,90 @@ test("all characters at one place: the dashes are per character", function()
     TacoSeshDB.characters[ALT] = { class = "ROGUE", level = 30, sessions = { at(2, 700), at(4, 900) } }
     pick(H.bar.character, "All characters"); pick(H.bar.what, AV)
     eq(text(H.chart.usual.third), "character"); ok(H.chart.usual:IsVisible())
+end)
+
+---------------------------------------------------------------------------
+-- The "Showing" line: what is shown comes first and alone, the ways back are at the other end.
+local function x(frame) return frame._points[1][2] end
+local function right(frame) return x(frame) + frame._width end
+
+-- Nothing on the line starts before the lit part, and everything else starts after it.
+local function onlyShown(H, kind)
+    local lit = H.bar.steps[kind]
+    ok(lit:IsVisible(), kind .. " is not shown"); eq(x(lit), 62, kind .. ": right after Showing")
+    local arrow = lit.pick
+    local stop = arrow and right(arrow) or right(lit)
+    for _, f in ipairs(mock.frames) do
+        if f._parent == H.bar.line and f ~= lit and f ~= arrow and f:IsVisible() then
+            ok(x(f) >= stop, kind .. ": something at " .. x(f) .. " before " .. stop)
+        end
+    end
+    -- The ways back stay clear of it and of Older.
+    for _, key in ipairs({ "session", "range" }) do
+        local b = H.bar.back[key]
+        if b:IsVisible() then
+            ok(x(b) >= stop + 12, kind .. ": " .. key .. " starts at " .. x(b) .. ", the lit part ends at " .. stop)
+            ok(right(b) <= x(H.bar.older) - 12, kind .. ": " .. key .. " ends at " .. right(b))
+            ok(b.label:GetStringWidth() <= b.label._width, kind .. ": cut: " .. text(b.label))
+        end
+    end
+    local s, r = H.bar.back.session, H.bar.back.range
+    if s:IsVisible() and r:IsVisible() then ok(right(s) < x(r), "the ways back overlap") end
+end
+
+test("each state says only what is shown, and the ways back are beside Older", function()
+    local H, ns = open(); local s = ns.char.sessions
+    local when = ns.HistoryData.WhenInside
+    local function entry(record) return H:View().byRecord[record] end
+    H.bar.back.range:Click(); onlyShown(H, "range"); eq(line(H), "[All time (5 sessions)]")
+    eq(x(H.bar.pick), right(H.bar.steps.range) + 8)
+    barOf(H, s[1]):Click(); onlyShown(H, "session")
+    eq(line(H), "[" .. when(entry(s[1])) .. ", " .. ns.HistoryData.Title(entry(s[1])) .. ", 1h 0m] (Back to all time)")
+    local at = right(H.bar.back.range)
+    card(H, AV):Click(); onlyShown(H, "run")
+    eq(line(H), "[" .. when(entry(s[1].runs[1])) .. ", " .. AV .. ", 30m] (Back to session) (Back to all time)")
+    eq(right(H.bar.back.range), at, "the way back to the range does not move")
+    has(hover(H.bar.back.session), "Back to the whole session"); has(hover(H.bar.back.range), "Back to all 5 sessions")
+    H.bar.back.session:Click(); check(H, ns, "session", s[1])
+    H.bar.older:Click(); eq(right(H.bar.back.range), at)
+    pick(H.bar.what, "All battlegrounds"); barOf(H, s[1].runs[1]):Click(); onlyShown(H, "run")
+    eq(line(H), "[" .. when(entry(s[1].runs[1])) .. ", " .. AV .. ", 30m] (Back to all time)")
+    has(hover(H.bar.back.range), "Back to all 3 runs")
+    pick(H.bar.what, AV); barOf(H, s[1].runs[1]):Click(); onlyShown(H, "run"); has(line(H), AV)
+end)
+
+test("the way back is named after the days, and one session is one", function()
+    local H, ns = open()
+    local function session1()
+        local list = H:View().sessions
+        H:SelectEntry(list[#list])
+    end
+    for range, label in pairs({ week = "Back to 7 days", month = "Back to 30 days", all = "Back to all time" }) do
+        H:SetRange(range); session1(); eq(text(H.bar.back.range.label), label)
+    end
+    H:SetRange("week"); H:Step(1); session1()
+    eq(text(H.bar.back.range.label), "Back to " .. ns.HistoryFilter.RangeText(H.filter))
+    eq(hover(H.bar.back.range), "Back to 1 session")
+    H:SetRange("today"); H:Step(1); session1(); eq(text(H.bar.back.range.label), "Back to yesterday")
+    H.bar.back.range:Click(); eq(H.sub.kind, "range"); eq(H.filter.back, 1)
+    ns.char.current.stats.honor = 5; H:SetRange("today"); session1(); eq(text(H.bar.back.range.label), "Back to today")
+end)
+
+test("long names and places leave room for the ways back in every theme", function()
+    local long = "The Extraordinarily Long Winded Catacombs of Testing Under the Burning Mountain"
+    local ns = boot(function(m) m.playerName = "Bramblewick Longbottom-Thistlewood" end)
+    ns.char.sessions[1] = session(ns, { ago = 20, honor = 100, runs = { { long, "dungeon", 50 }, { long, "dungeon", 50 } } })
+    ns.char.sessions[2] = session(ns, { ago = 21, honor = 100 })
+    TacoSeshDB.characters[ALT] = { class = "ROGUE", level = 30, sessions = {} }
+    local H = ns.History; H:Toggle(); H:SetCharacter("*"); H:SetTab("honor")
+    local s = ns.char.sessions[1]
+    for _, theme in ipairs(ns.Theme:List()) do
+        ns.Theme:SetTheme(theme.key); H:GoRange(); onlyShown(H, "range")
+        H:SelectEntry(H:View().byRecord[s]); onlyShown(H, "session")
+        H:SelectEntry(H:View().byRecord[s.runs[1]]); onlyShown(H, "run")
+        ok(H.bar.steps.run.label:IsTruncated(), theme.key .. ": long enough to be cut")
+        has(hover(H.bar.steps.run), long)
+        H:SetRange("month"); H:SelectEntry(H:View().byRecord[s.runs[1]]); onlyShown(H, "run")
+        H:SetRange("all")
+    end
 end)

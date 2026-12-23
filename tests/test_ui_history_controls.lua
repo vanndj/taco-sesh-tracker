@@ -131,3 +131,26 @@ test("playing now and notable are in the accent color, not in the green of bette
     ok(H.record.first:GetText():find(accent .. "Playing now", 1, true), H.record.first:GetText())
     ok(H.tabs.loot.extra:GetText():find(accent .. "1 notable", 1, true), H.tabs.loot.extra:GetText())
 end)
+
+test("the note on a tab is shown whole or left to the tooltip", function()
+    local ns = boot()
+    local start = time() - 3600
+    ns.char.sessions[1] = { start = start, stop = start + 3600, played = 3600, away = 0, startLevel = 20, endLevel = 20, stats = ns.Stats.New(), runs = {} }
+    local loot = ns.char.sessions[1].stats.loot
+    loot.count = 196
+    for i = 1, 11 do loot.notable[i] = "|cff1eff00|Hitem:" .. i .. "|h[Thing]|h|r" end
+    ns.db.settings.historyTab = "loot"
+    local H = ns.History; H:Toggle(); H:Select(2)
+    local b = H.tabs.loot
+    local function check(what)
+        if b.extra:IsShown() then
+            ok(b.extra:GetStringWidth() <= b.extra._width, what .. ": the note is cut")
+            ok(b.value._width + 4 + b.extra._width <= 125 - 37 - 6, what .. ": the note leaves the tab")
+        end
+        b:GetScript("OnEnter")(b); ok(plain(table.concat(mock.tooltip, "\n")):find("11 notable", 1, true), what .. ": the tooltip has it: " .. table.concat(mock.tooltip, "\n"))
+    end
+    for _, theme in ipairs(ns.Theme:List()) do ns.Theme:SetTheme(theme.key); check(theme.key) end
+    eq(b.extra:IsShown(), false) -- "196/hr" and "11 notable" don't both fit
+    loot.notable = { loot.notable[1] }; loot.count = 2; H:Refresh()
+    eq(b.extra:IsShown(), true); eq(plain(b.extra:GetText()), "1 notable")
+end)

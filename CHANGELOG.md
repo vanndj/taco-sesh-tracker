@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **The Showing line says only what is shown.** The session or run you are looking at now comes right after **Showing**, instead of behind "All time". The ways back are buttons at the right end, named after where they go: **Back to session**, **Back to all time**, **Back to 7 days** and so on.
+
+### Fixed
+- The note about notable items on the Loot tab is no longer cut short. When it doesn't fit, hover over the tab to read it.
+
 ## 0.24.0 - 2026-12-23
 
 ### Added

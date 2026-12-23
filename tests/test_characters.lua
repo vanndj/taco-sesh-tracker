@@ -420,7 +420,9 @@ test("long names stay inside their boxes in every theme, with the rest on hover"
         pick(H, s)
         local step = H.bar.steps.session; local label = step.label
         ok(label:GetStringWidth() <= label._width, key .. ": the step's text")
-        ok(text(label):find("... ", 1, true) or text(label):find(full .. " (Mage) ", 1, true), key .. ": the name, shortened or whole: " .. text(label))
+        -- With room for the name but not the class after it, it is whole without the class, which hovering adds.
+        local bare = text(label):find(full .. " yesterday ", 1, true) and hover(step):find(full .. " (Mage) ", 1, true)
+        ok(bare or text(label):find("... ", 1, true) or text(label):find(full .. " (Mage) ", 1, true), key .. ": the name, shortened or whole: " .. text(label))
         has(text(label), ", 1h"); inLine(step, key); tabs(key)
         ok(H.record.first:GetStringWidth() <= H.record.first._width, key .. ": the first line"); eq(H.record.first._width, 224)
         has(text(H.record.first), date("%H:%M", s.start)); has(hover(H.record.host), full .. " (Mage), ")

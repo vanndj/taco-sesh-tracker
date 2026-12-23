@@ -464,7 +464,7 @@ test("a match split over two runs isn't counted as two in the notes", function()
 end)
 
 test("a price that arrives after its session was closed still counts", function()
-    local ns = boot(); local s = session(ns, time() - DAY); s.stats.lootValue = 0; local H = open(ns, { s }); H:SetTab("gold"); H.bar.steps.range:Click()
+    local ns = boot(); local s = session(ns, time() - DAY); s.stats.lootValue = 0; local H = open(ns, { s }); H:SetTab("gold"); H.bar.back.range:Click()
     eq(H.sub.total.farmValue, 0); s.stats.lootValue = 500; Tick(1); eq(H.sub.total.farmValue, 500)
     eq(plain(rowsAt(H, "Items (vendor)").value), plain(ns.HistoryData.Full("gold", 500)))
 end)

@@ -574,9 +574,8 @@ local function drawTabs(sub)
         end
         Theme:TextColor(b.name, active and "text.labelActive" or "text.label")
         local used = W.Fit(b.value, text, room)
-        b.extra:SetShown(extra ~= "" and room - used > 24)
-        b.extra:SetText(extra)
-        b.extra:SetWidth(math.max(1, room - used - 4))
+        -- The note is shown whole or not at all: a wide font leaves it to the tooltip.
+        b.extra:SetShown(extra ~= "" and used + 4 + W.Fit(b.extra, extra, TAB_WIDTH) <= room)
     end
 end
 
