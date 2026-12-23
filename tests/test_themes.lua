@@ -76,10 +76,10 @@ local OLD = {
     -- UI/MinimapButton.lua
     { "text.tipText", { 1, 1, 1 } }, { "text.tipHint", { 0.7, 0.7, 0.7 } },
     -- HistoryData.lua: PARTS
-    { "bars.parts.xp.1", { 0.84, 0.50, 0.82 } }, { "bars.parts.xp.2", { 0.64, 0.20, 0.61 } },
-    { "bars.parts.xp.3", { 0.39, 0.19, 0.42 } }, { "bars.parts.honor.1", { 0.82, 0.28, 0.23 } },
-    { "bars.parts.gold.1", { 0.94, 0.75, 0.29 } }, { "bars.parts.gold.2", { 0.73, 0.51, 0.13 } },
-    { "bars.parts.gold.3", { 0.45, 0.33, 0.10 } }, { "bars.parts.rep.1", { 0.25, 0.68, 0.35 } },
+    { "bars.parts.xp.1", "d680d1" }, { "bars.parts.xp.2", "c058b8" },
+    { "bars.parts.xp.3", "8a7aa8" }, { "bars.parts.honor.1", "dd5548" },
+    { "bars.parts.gold.1", "f0bf4a" }, { "bars.parts.gold.2", "c46a1e" },
+    { "bars.parts.gold.3", "a89a78" }, { "bars.parts.rep.1", { 0.25, 0.68, 0.35 } },
     { "bars.parts.loot.1", { 0.37, 0.58, 0.78 } }, { "bars.parts.jumps.1", { 0.30, 0.72, 0.68 } },
     -- Core.lua
     { "text.chatPrefix", "ffb347" },                  -- "|cffffb347Taco Sesh:|r"
@@ -796,7 +796,7 @@ test("what " .. key .. " leaves out comes from the default", function()
     eq(ns.Themes[key].semantic, nil); eq(ns.Themes[key].chrome, nil); eq(ns.Themes[key].bars.parts, nil)
     eq(ns.Theme:Code("semantic.positive"), "|cff1eff00")
     same({ ns.Theme:Color("bars.xp") }, { 0.58, 0, 0.55 }, "xp bar")
-    same({ ns.Theme:Color("bars.parts.gold.1") }, { 0.94, 0.75, 0.29 }, "chart part")
+    eq(ns.Theme:Hex("bars.parts.gold.1"), "f0bf4a", "chart part")
     eq(ns.Theme:Get("text.fonts.body"), "GameFontHighlight")
     eq(ns.Theme:String("chrome.icons.gold"), "INV_Misc_Coin_01")
     eq(ns.Theme:Code("text.title"), "|cff" .. title)

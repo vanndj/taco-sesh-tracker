@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **History opens on the stat you last looked at**, and keeps it when you pick another character. A session that has only just begun and is still empty is passed over for the one before it.
+- **Scroll bars in history can be dragged**, and the mouse wheel moves the chart four bars at a time.
+- The parts of a bar in the history chart are easier to tell apart: lighter colors for kills and other experience, honor, and quest and looted gold.
+- Buttons that do something (Export, Share to chat) are filled, so they stand apart from switches and menus. "Playing now" and "notable" use the theme's accent color: green now only means better, won or gained.
+- Short gold amounts have one decimal up to 9.9g, such as 5.3g/hr.
+
 ## 0.23.0 - 2026-12-22
 
 ### Changed

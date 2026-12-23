@@ -60,15 +60,32 @@ local function setFactionOf(e)
     if top then H.q.faction = top.id end
 end
 
--- The newest session, or run when only some runs are shown, on the first stat it earned.
+-- A session that has only just begun, with nothing in it yet.
+local function justBegun(e)
+    if not e.current or (tonumber(e.record.played) or 0) >= D.SHORT or #(e.record.runs or {}) > 0 then return false end
+    if Stats.TopRep(e.record.stats) then return false end
+    for _, tab in ipairs(D.TABS) do if D.Amount(e.record.stats, tab) ~= 0 then return false end end
+    return true
+end
+
+-- The stat looked at last, or else the first one the selected record earned.
+local function rememberedTab(e)
+    local tab = ns.db.settings.historyTab
+    for _, known in ipairs(D.TABS) do if tab == known then return tab end end
+    return D.FirstTab(e)
+end
+
+-- The newest session, or run when only some runs are shown. An empty one that has just begun is
+-- passed over when there is another.
 function H:SelectNewest()
     local entries, q = self:Entries(), self.q
     q.scope, q.session, q.faction = "sessions", nil, nil
-    self.selected = entries[1]
+    local sessions = self.view.sessions
+    self.selected = sessions[2] and justBegun(sessions[1]) and sessions[2] or entries[1]
     if self.filter.kind and entries[1] then
         self.selected, q.scope = D.PickRun(entries, nil, q), "runs"
     end
-    q.tab = D.FirstTab(self.selected)
+    q.tab = rememberedTab(self.selected)
     setFactionOf(self.selected)
     Chart.offset = nil
 end
@@ -182,7 +199,7 @@ end
 
 function H:SetTab(tab)
     if tab == self.q.tab then return end
-    self.q.tab = tab
+    self.q.tab, ns.db.settings.historyTab = tab, tab
     if tab == "rep" then setFactionOf(self.selected) end
     Chart.offset = nil
     self:Redraw()
@@ -402,7 +419,7 @@ local function tabValue(tab, e)
     if n == 0 then return grey("none"), "", n end
     if tab == "loot" then
         local notable = #st.loot.notable
-        if notable > 0 then return Format.Number(n), D.GREEN .. notable .. " notable|r", n end
+        if notable > 0 then return Format.Number(n), D.ACCENT .. notable .. " notable|r", n end
         return Format.Number(n) .. grey(n == 1 and " item" or " items"), "", n
     end
     local rate = Stats.PerHour(n, Stats.Active(e.record))
@@ -480,10 +497,7 @@ local function makeFooter(f)
     delete:SetScript("OnClick", function() H:DeleteSelected() end)
     H.deleteButton = delete
 
-    local share = W.Button(f, 110, 25, "Share to chat", "controls.segmentFill", "controls.segmentBorder")
-    W.Place(share, RIGHT + COLUMN - 110, BOTTOM - 25)
-    share:SetScript("OnClick", function() H:ShareMenu() end)
-    H.shareButton = share
+    H.shareButton = W.Place(W.Action(f, 110, 25, "Share to chat", function() H:ShareMenu() end, TEXT), RIGHT + COLUMN - 110, BOTTOM - 25)
 end
 
 local function makeEmpty(f)
@@ -768,7 +782,7 @@ local function drawFooter(e)
         delete.label:SetJustifyH(at)
     end
     H.shareButton:SetShown(e ~= nil)
-    W.Face(H.shareButton, "controls.artSegment")
+    W.DrawAction(H.shareButton)
 end
 
 function H:Draw(v)

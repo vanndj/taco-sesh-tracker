@@ -15,10 +15,11 @@ D.SHORT = 600 -- seconds; an hourly rate over less than this is mostly luck
 D.TABS = { "xp", "honor", "gold", "rep", "loot", "jumps" }
 
 -- Color codes from the theme, read again when it changes.
-local GREEN, RED, GREY
+local GREEN, RED, GREY, ACCENT
 local function loadCodes()
     GREEN, RED, GREY = ns.Theme:Code("semantic.positive"), ns.Theme:Code("semantic.negative"), ns.Theme:Code("text.muted")
-    D.GREEN, D.RED, D.GREY = GREEN, RED, GREY
+    ACCENT = ns.Theme:Code("text.labelActive") -- what stands out without being better or worse
+    D.GREEN, D.RED, D.GREY, D.ACCENT = GREEN, RED, GREY, ACCENT
 end
 loadCodes()
 ns:On("THEME_CHANGED", loadCodes)
@@ -342,13 +343,14 @@ function D.Full(tab, v, size)
     return round(v) < 0 and (RED .. text .. "|r") or text
 end
 
--- To fit over a bar: "3.3k", "13g", "45s".
+-- To fit over a bar: "3.3k", "13g", "5.3g", "45s".
 function D.Short(tab, v)
     if v == nil then return Format.NONE end
     v = round(v)
     if tab ~= "gold" then return Format.Short(v) end
     local a = math.abs(v)
-    if a >= 10000 then return round(v / 10000) .. "g" end
+    if a >= 99500 then return (v < 0 and "-" or "") .. round(a / 10000) .. "g" end
+    if a >= 9950 then return (string.format("%s%.1f", v < 0 and "-" or "", math.floor(a / 1000 + 0.5) / 10):gsub("%.0$", "")) .. "g" end
     if a >= 100 then return round(v / 100) .. "s" end
     return v == 0 and "0" or (v .. "c")
 end
@@ -891,7 +893,7 @@ function D.Record(e, q, peers)
     if e.kind == "run" then
         out.status = kindOf(r).name .. ", " .. D.Day(e)
     else
-        out.status = e.current and (GREEN .. "Playing now|r") or dayAndTime(e)
+        out.status = e.current and (ACCENT .. "Playing now|r") or dayAndTime(e)
     end
     out.played = "Played " .. Format.Played(r) .. (e.kind == "session" and levels(r) or "")
     if e.who then

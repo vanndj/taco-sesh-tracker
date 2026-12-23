@@ -241,7 +241,7 @@ test("one character or all of them, as history has it", function()
     export()
     eq(#rows(ns), 3); eq(ns.ExportBox.box.info:GetText(), "Vann, all time")
     ns.History:Toggle(); ns.History:SetCharacter(ns.HistoryFilter.ALL)
-    ns.History.chart.export.open:Click()
+    ns.History.chart.export:Click()
     local list = rows(ns)
     eq(#list, 4); eq(list[2].Character, "Bramblewick Longbottom-Thistlewood"); eq(list[3].Character, "Vann")
     eq(ns.ExportBox.box.info:GetText(), "All 2 characters, all time"); has(note(ns), "4 sessions.")
@@ -328,7 +328,7 @@ test("it is made on a click or the command, not when history refreshes", functio
     ns.Export.Collect = function(...) made = made + 1; return collect(...) end
     ns.History:Toggle(); Tick(5); ns.History:Refresh()
     eq(made, 0)
-    ns.History.chart.export.open:Click(); Tick(5); ns.History:Refresh()
+    ns.History.chart.export:Click(); Tick(5); ns.History:Refresh()
     eq(made, 1)
 end)
 
@@ -544,10 +544,10 @@ test("the Export button stays beside the switches, whether the filter strip is o
     local ns = start(two)
     ns.History:Toggle()
     local chart = ns.History.chart
-    local x = chart.export.open._points[1][2]
+    local x = chart.export._points[1][2]
     ok(chart.filter.open._points[1][2] + 54 <= x)
     ns.History:OpenFilter()
-    eq(chart.export.open:IsVisible(), true); eq(chart.export.open._points[1][2], x)
+    eq(chart.export:IsVisible(), true); eq(chart.export._points[1][2], x)
 end)
 
 test("/taco help lists /taco export", function()

@@ -94,26 +94,26 @@ end
 
 local AWAY = { short = 5 * 60, long = 2 * 3600 }
 
-test("a damaged time in a run doesn't stop the login", function()
-    for _, field in ipairs({ "start", "stop", "leftAt", "playedAtLeave" }) do
-        for _, bad in ipairs({ "junk", {}, true }) do
-            for _, kind in ipairs({ "dungeon", "manual", "battleground" }) do
-                for name, away in pairs(AWAY) do
-                    for _, i in ipairs({ 1, 2 }) do
-                        local what = field .. " " .. type(bad) .. " in run " .. i .. ", " .. kind .. ", " .. name
-                        local ns = loginDamaged(kind, away, function(s) s.runs[i][field] = bad end)
-                        ok(cur(ns), what)
-                        eq(#ns.char.sessions, name == "long" and 1 or 0, what)
-                        local run = (ns.char.sessions[1] or cur(ns)).runs[i]
-                        ok(run[field] == nil or type(run[field]) == "number", what)
-                        eq(ns.char.lastSeen, mock.clock, what)
-                        Tick(700); ns.Session:NewSession()
-                    end
+for _, field in ipairs({ "start", "stop", "leftAt", "playedAtLeave" }) do
+test("a damaged " .. field .. " in a run doesn't stop the login", function()
+    for _, bad in ipairs({ "junk", {}, true }) do
+        for _, kind in ipairs({ "dungeon", "manual", "battleground" }) do
+            for name, away in pairs(AWAY) do
+                for _, i in ipairs({ 1, 2 }) do
+                    local what = field .. " " .. type(bad) .. " in run " .. i .. ", " .. kind .. ", " .. name
+                    local ns = loginDamaged(kind, away, function(s) s.runs[i][field] = bad end)
+                    ok(cur(ns), what)
+                    eq(#ns.char.sessions, name == "long" and 1 or 0, what)
+                    local run = (ns.char.sessions[1] or cur(ns)).runs[i]
+                    ok(run[field] == nil or type(run[field]) == "number", what)
+                    eq(ns.char.lastSeen, mock.clock, what)
+                    Tick(700); ns.Session:NewSession()
                 end
             end
         end
     end
 end)
+end
 
 test("a time saved as text is read as a number", function()
     local ns = loginDamaged("manual", AWAY.short, function(s) s.runs[2].start = "1000" end)

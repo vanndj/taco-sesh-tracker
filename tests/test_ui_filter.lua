@@ -131,10 +131,17 @@ test("a session past midnight counts on the day it started, and its runs with it
     H:SetRange("week"); eq(#records(H), 2); eq(#records(H, "run"), 1)
 end)
 
+-- The hours before pass at once; the window refreshes through the last minute as it does in the game.
+local function pastMidnight()
+    Tick(math.floor(midnight() + DAY - time()) - 60, true)
+    for _, t in ipairs(mock.tickers) do t.next = mock.now + t.interval end
+    Tick(61)
+end
+
 test("a range moves on at midnight while the window is open", function()
     local ns = boot(); local s = session(ns, midnight(), { honor = 5 }); local H = open(ns, { s })
     H:SetRange("today"); eq(#records(H), 2)
-    Tick(math.floor(midnight() + DAY - time()) + 1)
+    pastMidnight()
     eq(#records(H), 0); eq(H.selected, nil); eq(H.chart.clear.clear:IsShown(), true)
     has(text(H.chart.empty), "No sessions started today. The one you are playing began before that.")
 end)
@@ -359,7 +366,9 @@ test("damaged characters and records are left out, and nothing saved changes", f
         H:SetWhat()
         for _, tab in ipairs(ns.HistoryData.TABS) do H:SetTab(tab); H:SetScope("runs"); H:SetScope("sessions") end
     end
-    H:SetTab("honor"); has(line(H), "50 honor"); eq(dump(TacoSeshDB), before)
+    H:SetTab("honor"); has(line(H), "50 honor")
+    TacoSeshDB.settings.historyTab = nil -- all it may save
+    eq(dump(TacoSeshDB), before)
 end)
 
 ---------------------------------------------------------------------------
@@ -438,7 +447,7 @@ end)
 
 test("the picker's today becomes yesterday at midnight, also for another character", function()
     local ns = boot(); character(ns, ALT, "MAGE", { session(ns, midnight()) }); local H = open(ns); H:SetCharacter(ALT)
-    has(text(H.picker.label), "Today"); Tick(math.floor(midnight() + DAY - time()) + 1); has(text(H.picker.label), "Yesterday")
+    has(text(H.picker.label), "Today"); pastMidnight(); has(text(H.picker.label), "Yesterday")
 end)
 
 test("a session with a damaged start is left out of a range in the list as in the totals", function()

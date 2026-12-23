@@ -181,6 +181,50 @@ function W.Button(parent, width, height, text, fillColor, borderColor, font)
     return b
 end
 
+-- A button that does something, as opposed to one that switches or picks. W.DrawAction skins it.
+function W.Action(parent, width, height, text, onClick, font)
+    local b = W.Button(parent, width, height, text, "controls.actionFill", "controls.actionBorder", font or "small")
+    Theme:TextColor(b.label, "text.value")
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+function W.DrawAction(b, off)
+    b:SetEnabled(not off)
+    local art = W.Face(b, off and "controls.artButtonOff" or "controls.artButton")
+    b:SetAlpha((art or not off) and 1 or Theme:Number("controls.disabledAlpha", 1))
+end
+
+-- The thumb of a scroll bar: `onDrag(dx, dy)` gets how far it was dragged from where it was grabbed, right and
+-- up being positive, and `onGrab` is called first. It can be grabbed a little beside it too.
+function W.Thumb(parent, onGrab, onDrag)
+    local thumb = CreateFrame("Button", nil, parent)
+    W.Solid(thumb, "ARTWORK", "controls.scrollThumb"):SetAllPoints()
+    W.Highlight(thumb, "controls.arrow")
+    thumb:SetHitRectInsets(-6, -6, -6, -6)
+    local x, y
+    local function stop() thumb:SetScript("OnUpdate", nil) end
+    local function at()
+        local scale = thumb:GetEffectiveScale()
+        local cx, cy = GetCursorPosition()
+        return cx / scale, cy / scale
+    end
+    thumb:SetScript("OnMouseDown", function(_, button)
+        if button and button ~= "LeftButton" then return end
+        x, y = at()
+        onGrab()
+        thumb:SetScript("OnUpdate", function()
+            -- Released outside the window, the button's own event may not come.
+            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return stop() end
+            local nx, ny = at()
+            onDrag(nx - x, ny - y)
+        end)
+    end)
+    thumb:SetScript("OnMouseUp", stop)
+    thumb:SetScript("OnHide", stop)
+    return thumb
+end
+
 -- A button that opens a menu: its label on the left and a triangle on the right. `full` on it is the
 -- whole text when the label is a shortened one.
 function W.Dropdown(parent, width, onClick)
@@ -316,11 +360,18 @@ function W.List(parent, x, y, width, height, opts)
         row:Hide()
         list.rows[i] = row
     end
-    -- A thin bar in the gap on the right shows where the list is.
+    -- A thin bar in the gap on the right shows where the list is, and can be dragged.
     local track = W.Solid(f, "BACKGROUND", "controls.scrollTrack")
     track:SetPoint("TOPLEFT", f, "TOPRIGHT", 5, 0)
-    track:SetSize(4, height)
-    local thumb = W.Solid(f, "ARTWORK", "controls.scrollThumb")
+    track:SetSize(5, height)
+    local max, travel, grabbed = 0, 1, 0 -- how far it scrolls, and the room its thumb has for that
+    local thumb = W.Thumb(f, function() grabbed = list.offset end, function(_, dy)
+        local offset = math.max(0, math.min(max, math.floor(grabbed - dy * max / travel + 0.5)))
+        if offset ~= list.offset then
+            list.offset = offset
+            list:Draw()
+        end
+    end)
     list.track, list.thumb = track, thumb
 
     function list:Set(items)
@@ -333,12 +384,13 @@ function W.List(parent, x, y, width, height, opts)
         if h == height and top == y then return end
         y, height = top, h
         W.Place(f, x, y, width, height)
-        track:SetSize(4, height)
+        track:SetSize(5, height)
     end
 
     function list:Draw()
         local items, pinned = self.items, self.items.pinned or 1
-        local over, max = -height, 0
+        local over = -height
+        max = 0
         for i, item in ipairs(items) do over = over + opts.height(item, i) end
         while over > 0 and items[pinned + max + 1] do
             over = over - opts.height(items[pinned + max + 1], pinned + max + 1)
@@ -363,10 +415,11 @@ function W.List(parent, x, y, width, height, opts)
         track:SetShown(max > 0)
         thumb:SetShown(max > 0)
         if max > 0 then
-            local size = math.max(12, height * (#items - pinned - max) / (#items - pinned))
+            local size = math.max(18, height * (#items - pinned - max) / (#items - pinned))
             thumb:ClearAllPoints()
             thumb:SetPoint("TOPLEFT", f, "TOPRIGHT", 5, -(height - size) * self.offset / max)
-            thumb:SetSize(4, size)
+            thumb:SetSize(5, size)
+            travel = math.max(1, height - size)
         end
     end
 

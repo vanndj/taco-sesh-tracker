@@ -112,10 +112,10 @@ test("the typed command posts at once", function()
     eq(#mock.chatSent, 1); eq(#menu.entries, 0)
 end)
 
-test("the share button is as quiet as the others", function()
+test("sharing and exporting look alike", function()
     local _, H = history()
     local r, g, b = unpack(H.shareButton.fill._color)
-    local r2, g2, b2 = unpack(H.chart.export.open.fill._color)
+    local r2, g2, b2 = unpack(H.chart.export.fill._color)
     eq(r, r2); eq(g, g2); eq(b, b2)
 end)
 

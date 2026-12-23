@@ -123,10 +123,8 @@ test("history window toggles and closes with escape", function()
 end)
 
 ---------------------------------------------------------------------------
-test("opens on the newest session and the first stat it earned", function()
+test("opens on the newest session, the first time on the first stat it earned", function()
     local ns, H = withSaved(3, function(st) st.honor = 5 end)
-    H:Toggle(); eq(H.selected.record, ns.Session:Current()); eq(H.q.tab, "xp")
-    H:Select(2); H:SetTab("loot"); H:Toggle()
     ns.Session:Current().stats.honor = 4; H:Toggle()
     eq(H.selected.record, ns.Session:Current()); eq(H.q.tab, "honor")
     ns.Session:Current().stats.xp.kill = 50; Tick(1); eq(H.q.tab, "honor") -- stays put while playing
@@ -151,7 +149,7 @@ end)
 
 test("bars run oldest to newest, and clicking one selects it", function()
     local ns, H = withSaved(3, function(st, i) st.honor = i * 10 end)
-    H:Toggle(); H:SetTab("honor"); local b = shownBars(H)
+    H:Toggle(); H:Select(1); H:SetTab("honor"); local b = shownBars(H)
     eq(b[1].entry.record, ns.char.sessions[3]); eq(b[3].entry.record, ns.char.sessions[1])
     eq(b[1].on:IsShown(), false); eq(H.chart.arrow:IsShown(), false) -- the open session has no bar
     b[1]:Click(); eq(H.selected.record, ns.char.sessions[3]); eq(b[1].on:IsShown(), true); eq(H.chart.arrow:IsShown(), true)
@@ -195,9 +193,9 @@ end)
 
 test("more than 16 sessions scroll by wheel and arrows; the track shows only then", function()
     local ns, H = withSaved(40, function(st) st.honor = 5 end)
-    H:Toggle(); H:SetTab("honor"); local all = ns.char.sessions
+    H:Toggle(); H:Select(1); H:SetTab("honor"); local all = ns.char.sessions
     eq(#shownBars(H), 16); eq(H.chart.track:IsShown(), true); eq(shownBars(H)[16].entry.record, all[1])
-    wheel(H.chart.plot, -1); eq(shownBars(H)[16].entry.record, all[2]); wheel(H.chart.plot, 1); wheel(H.chart.plot, 1); eq(shownBars(H)[16].entry.record, all[1])
+    wheel(H.chart.plot, -1); eq(shownBars(H)[16].entry.record, all[5]); wheel(H.chart.plot, 1); wheel(H.chart.plot, 1); eq(shownBars(H)[16].entry.record, all[1])
     H.chart.older:Click(); eq(shownBars(H)[16].entry.record, all[9])
     for _ = 1, 9 do H.chart.older:Click() end; eq(shownBars(H)[1].entry.record, all[40])
     H.chart.newer:Click(); eq(shownBars(H)[16].entry.record, all[17])
@@ -409,7 +407,7 @@ end)
 ---------------------------------------------------------------------------
 test("the arrows step through every session, also those without the stat", function()
     local ns, H = withSaved(3, function(st, i) if i ~= 2 then st.honor = 50 end end)
-    H:Toggle(); H:SetTab("honor"); local all, p = ns.char.sessions, H.picker
+    H:Toggle(); H:Select(1); H:SetTab("honor"); local all, p = ns.char.sessions, H.picker
     eq(p.newer:IsEnabled(), false); eq(p.older:IsEnabled(), true)
     for i = 1, 3 do p.older:Click(); eq(H.selected.record, all[i]); eq(H.q.tab, "honor") end
     eq(p.older:IsEnabled(), false); eq(p.newer:IsEnabled(), true); p.older:Click(); eq(H.selected.record, all[3])
@@ -419,7 +417,7 @@ end)
 test("the arrows leave a run for the session next to its own", function()
     local ns, H = withSaved(3, function(st) st.honor = 50 end)
     ns.char.sessions[2].runs = { run(ns, "Alterac Valley", "battleground", 40), run(ns, "Stratholme", "dungeon") }
-    H:Toggle(); H:SetTab("honor"); H.picker.older:Click(); H.picker.older:Click(); local label = text(H.picker.label)
+    H:Toggle(); H:Select(1); H:SetTab("honor"); H.picker.older:Click(); H.picker.older:Click(); local label = text(H.picker.label)
     cards(H)[2]:Click(); eq(H.selected.record.name, "Stratholme"); eq(text(H.picker.label), label)
     H.picker.older:Click(); eq(H.selected.record, ns.char.sessions[3]); eq(H.q.scope, "sessions"); eq(H.q.session, nil); eq(#shownBars(H), 3)
 end)
@@ -431,7 +429,7 @@ test("the session menu lists them all and opens one", function()
     s[3].runs = { run(ns, "Blackrock Spire", "dungeon"), run(ns, "Stratholme", "dungeon") }
     local items = {}
     MenuUtil = { CreateContextMenu = function(_, build) items = {}; build(nil, { CreateButton = function(_, t, fn) items[#items + 1] = { t = plain(t), fn = fn } end }) end }
-    H:Toggle(); ok(text(H.picker.label):find("^Session: Today %d%d:%d%d, Level 20")); H.picker.button:Click(); eq(#items, 4)
+    H:Toggle(); H:Select(1); ok(text(H.picker.label):find("^Session: Today %d%d:%d%d, Level 20")); H.picker.button:Click(); eq(#items, 4)
     ok(items[1].t:find("^Today %d%d:%d%d  Level 20")); ok(items[2].t:find("^Yesterday %d%d:%d%d  Hunting  1h")); ok(items[3].t:find("Blackrock Spire x2", 1, true)); ok(items[4].t:find("Blackrock Spire + Stratholme", 1, true))
     ok(items[3].t:find("^" .. ns.HistoryData.Day(H:Entries()[3]):gsub("%p", "%%%0")))
     items[3].fn(); eq(H.selected.record, s[2]); ok(text(H.picker.label):find("Blackrock Spire x2, 1h", 1, true))

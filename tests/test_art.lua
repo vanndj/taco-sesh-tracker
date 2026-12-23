@@ -1105,7 +1105,7 @@ test("the buttons: share, delete on and off, older and newer, the dropdowns and 
     local ns, H = historyOf("classic", 2)
     eq(H.selected.current, false)
     local d = H.deleteButton
-    eq(rawget(H.shareButton, "_art").face.path, "controls.artSegment"); colorIs(H.shareButton.label, "9a9a9a")
+    eq(rawget(H.shareButton, "_art").face.path, "controls.artButton"); colorIs(H.shareButton.label, "ffd100")
     eq(rawget(d, "_art").face.path, "controls.artButton"); eq(d._alpha, 1); colorIs(d.label, "ffd100")
     eq(d.label._points[1][1], "CENTER"); eq(d.label._justify, "CENTER")
     d:GetScript("OnEnter")(d); d:GetScript("OnLeave")(d)
@@ -1134,7 +1134,7 @@ test("the buttons: share, delete on and off, older and newer, the dropdowns and 
 
     -- Blizzard's own labels.
     ns.Theme:SetTheme("blizzard")
-    colorIs(H.shareButton.label, "a9a9a9"); colorIs(H.picker.older.label, "ffffff"); colorIs(mode.total.label, "ffffff")
+    colorIs(H.shareButton.label, "ffd100"); colorIs(H.picker.older.label, "ffffff"); colorIs(mode.total.label, "ffffff")
     colorIs(mode.hour.label, "a9a9a9")
     colorIs(d.label, "8a8a8a")
     eq(rawget(d, "_art").face.path, "controls.artButtonOff")

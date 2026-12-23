@@ -12,6 +12,7 @@ local TALLEST, GAP = 112, 4      -- the tallest bar, and the space between bars
 local RIGHT = 800
 local SMALL = "small"
 local DASH = 4
+local WHEEL = 4 -- bars per notch
 local STRIP = 28 -- what the filter strip (HistoryBar) takes from the plot while it is open
 
 C.offset = nil -- how many of the newest bars are scrolled past; nil: open around the selection
@@ -115,8 +116,9 @@ local function makeHeader(self, content)
         function(key) ns.History:SetPerHour(key == "hour") end)
     self.scope, x = segments(f, x - 6, 98, { { key = "sessions", text = "Sessions", width = 66 }, { key = "runs", text = "Runs", width = 48 } },
         function(key) ns.History:SetScope(key) end)
-    self.export, x = segments(f, x - 6, 98, { { key = "open", text = "Export", width = 54 } }, function() ns.ExportBox:Open() end)
-    W.Tooltip(self.export.open, function() return { "Export", "Copy what the history shows, as a table for a spreadsheet or as text." } end)
+    x = x - 6 - 54
+    self.export = W.Place(W.Action(f, 54, 20, "Export", function() ns.ExportBox:Open() end), x, 98)
+    W.Tooltip(self.export, function() return { "Export", "Copy what the history shows, as a table for a spreadsheet or as text." } end)
     self.filter, self.filterLeft = segments(f, x - 6, 98, { { key = "open", text = "Filter", width = 54 } }, function() ns.History:OpenFilter() end)
     W.Tooltip(self.filter.open, function() return { "Filter", "Pick the days, a type of run or a place, and see the totals." } end)
     self.headRight = x
@@ -148,7 +150,11 @@ local function makeTrack(self, f)
     W.Place(track, LEFT, 274, WIDTH, 16)
     local groove = W.Solid(track, "BACKGROUND", "controls.scrollTrack")
     W.Place(groove, 20, 5, WIDTH - 40, 5)
-    track.thumb = W.Solid(track, "ARTWORK", "controls.scrollThumb")
+    local grabbed = 0
+    track.thumb = W.Thumb(track, function() grabbed = self.offset or 0 end, function(dx)
+        local offset = math.max(0, math.min(track.max, math.floor(grabbed - dx * track.max / track.travel + 0.5)))
+        if offset ~= self.offset then ns.History:ScrollChart(offset - self.offset) end
+    end)
     local function arrow(way, x, step, tip)
         local b = CreateFrame("Button", nil, track)
         W.Place(b, x, 0, 16, 16)
@@ -167,7 +173,7 @@ function C:Create(f)
     local plot = CreateFrame("Frame", nil, f)
     W.Place(plot, LEFT, TOP, WIDTH, HEIGHT)
     plot:EnableMouseWheel(true)
-    plot:SetScript("OnMouseWheel", function(_, delta) ns.History:ScrollChart(-delta) end)
+    plot:SetScript("OnMouseWheel", function(_, delta) ns.History:ScrollChart(-delta * WHEEL) end)
     self.plot = plot
     self.bars, self.days = {}, {}
     for i = 1, D.MAX_BARS do
@@ -232,7 +238,7 @@ local function drawHeader(self, total, earned)
     setActive(self.mode, q.perHour and "hour" or "total")
     self.filter.open:SetShown(not self.open)
     setActive(self.filter, nil)
-    setActive(self.export, nil)
+    W.DrawAction(self.export)
 end
 
 -- Draws one bar. `unit` is its height per amount, `zero` the zero line's height in the plot.
@@ -397,6 +403,7 @@ function C:Draw(d)
     if #bars > D.MAX_BARS then
         local room = WIDTH - 40
         local size = math.max(20, room * D.MAX_BARS / #bars)
+        self.track.max, self.track.travel = #bars - D.MAX_BARS, math.max(1, room - size)
         W.Place(self.track.thumb, 20 + (room - size) * (1 - self.offset / (#bars - D.MAX_BARS)), 5, size, 5)
         local dim = Theme:Number("controls.dimAlpha", 1)
         self.older:SetAlpha(self.offset < #bars - D.MAX_BARS and 1 or dim)
