@@ -377,9 +377,6 @@ local function makeFooter(f)
     local delete = CreateFrame("Button", nil, f)
     W.Place(delete, RIGHT, BOTTOM - 25, 120, 25)
     local label = W.Text(delete, TEXT, "controls.deleteText")
-    label:SetPoint("LEFT")
-    label:SetWidth(120)
-    label:SetText("Delete session")
     delete.label, delete.plain = label, {} -- plain: nothing of its own to step aside for art
     if delete.SetMotionScriptsWhileDisabled then delete:SetMotionScriptsWhileDisabled(true) end
     W.Tooltip(delete, function(self)
@@ -603,13 +600,13 @@ local function drawFooter(e)
     -- With art the button is a face of its own, in place of the dimming and the left-hand label.
     local art = W.Face(delete, can and "controls.artButton" or "controls.artButtonOff")
     delete:SetAlpha((can or art) and 1 or Theme:Number("controls.disabledAlpha", 1))
+    -- The label is only as wide as its text, so where it is anchored is where it shows: the game can keep
+    -- drawing a text with the alignment it was set with.
     local at = art and "CENTER" or "LEFT"
-    if delete.labelAt ~= at then
-        delete.labelAt = at
-        delete.label:ClearAllPoints()
-        delete.label:SetPoint(at)
-        delete.label:SetJustifyH(at)
-    end
+    delete.label:ClearAllPoints()
+    delete.label:SetPoint(at)
+    delete.label:SetJustifyH(at)
+    W.Fit(delete.label, "Delete session", 120)
     H.shareButton:SetShown(e ~= nil)
     W.DrawAction(H.shareButton)
     -- Without an activity the line has a way back to it.

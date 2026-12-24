@@ -1457,3 +1457,35 @@ test("the title plate can be dragged, and the tooltip above the window clears it
     eq(plated - gap(), 11)
     nearList(LW.frame._hitInsets, { 0, 0, 0, 0 }); nearList(H.frame._hitInsets, { 0, 0, 0, 0 })
 end)
+
+---------------------------------------------------------------------------
+--- The Delete session button: centered in a drawn face, a text link without one
+---------------------------------------------------------------------------
+-- The game can keep drawing a text with the alignment it was set with, so in a face the label must be
+-- no wider than its text: then only where it is anchored decides where it shows.
+local function deleteLabel(H, faced, what)
+    local label = H.deleteButton.label
+    local point = label._points[1][1]
+    eq(point, faced and "CENTER" or "LEFT", what .. ": anchor")
+    eq(label:GetJustifyH(), point, what .. ": alignment")
+    local slack = label._width - label:GetStringWidth()
+    ok(slack >= 0 and slack <= 3, what .. ": the label is " .. slack .. " wider than its text")
+    ok(label._width <= H.deleteButton._width, what .. ": the label leaves the button")
+end
+
+for _, theme in ipairs({ "classic", "blizzard" }) do
+    test(theme .. " centers Delete session in its face, greyed or not, through theme changes", function()
+        local ns = boot(function(m) m.atlases = ATLASES end)
+        ns.char.sessions[1] = { start = mock.clock - 86400, stop = mock.clock - 82800, played = 3600, startLevel = 20,
+            endLevel = 20, stats = ns.Stats.New(), runs = {} }
+        local H = ns.History
+        H:Toggle()
+        for _, key in ipairs({ theme, "default", theme }) do
+            ns.Theme:SetTheme(key)
+            H:Select(2); eq(H.deleteButton:IsEnabled(), true)
+            deleteLabel(H, key == theme, key .. " enabled")
+            H:Select(1); eq(H.deleteButton:IsEnabled(), false)
+            deleteLabel(H, key == theme, key .. " greyed")
+        end
+    end)
+end
