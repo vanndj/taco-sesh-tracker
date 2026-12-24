@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **The addon has its own taco icon**, in the AddOn List, the minimap button and the addon menu, in place of the game's chicken.
+
+### Fixed
+- **Delete session** sits in the middle of its button in the Classic and Blizzard themes.
+- **Showing** is no longer cut to "Showi..." with the game's own font.
+
 ## 0.24.1 - 2026-12-23
 
 ### Changed

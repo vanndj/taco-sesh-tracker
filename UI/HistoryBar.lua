@@ -10,7 +10,8 @@ local D, F, W, Theme, Format = ns.HistoryData, ns.HistoryFilter, ns.Widgets, ns.
 local MENU = "TacoSeshHistoryMenu"
 local GAP, CHARACTER, RANGE, WHAT, ARROW = 6, 194, 136, 170, 30 -- the widest each dropdown gets, its arrow included
 local LINE_X, LINE_Y, LINE_WIDTH, LINE_HEIGHT = 20, 43, 780, 28
-local FIRST, LIMIT = 62, LINE_WIDTH - 140 -- where what is shown starts, and where the line ends before Older and Newer
+local FIRST, LIMIT = 62, LINE_WIDTH - 140 -- where what is shown starts at the earliest, and where the line ends before Older and Newer
+local WORD_X = 9 -- "Showing"
 local RANGE_MAX, PICK = 400, 20 -- the widest all of it gets, and the arrow part
 local PICK_GAP, BACK_GAP, CLEAR, BACK_MAX = 8, 6, 12, 160 -- before "Pick a ...", between the ways back, before them
 local PAD = 16 -- around a button's label
@@ -259,8 +260,8 @@ function B:CreateLine(content)
     self.line = line
 
     local showing = W.Text(line, "body", "text.muted")
-    W.Place(showing, 9, 0, 50, 26)
-    showing:SetText("Showing")
+    W.Place(showing, WORD_X, 0, FIRST - WORD_X - 3, 26)
+    self.showing, self.first = showing, FIRST
 
     self.steps = {
         range = shownPart(line, nil, rangeTip),
@@ -308,9 +309,9 @@ local function drawShown(b, room, text, owner)
             label:SetWidth(max)
         end
     end
-    W.Place(b, FIRST, 2, width + PAD, 22)
+    W.Place(b, B.first, 2, width + PAD, 22)
     b:Show()
-    local stop = FIRST + width + PAD
+    local stop = B.first + width + PAD
     if b.pick then
         W.Place(b.pick, stop - 1, 2, PICK, 22) -- the two share a border
         b.pick:Show()
@@ -349,6 +350,8 @@ end
 function B:DrawLine(sub, q)
     local S, v = ns.HistorySubject, sub.view
     self.sub, self.view, self.q = sub, v, q
+    -- What is shown starts after the word, however wide the font draws that.
+    self.first = math.max(FIRST, WORD_X + W.Fit(self.showing, "Showing", LINE_WIDTH) + 3)
     local steps, back, filter = self.steps, self.back, v.filter
     local kind = sub.kind
 
@@ -384,7 +387,7 @@ function B:DrawLine(sub, q)
     pick:SetShown(pickWidth > 0)
 
     if kind == "range" then
-        local room = pickWidth > 0 and math.min(RANGE_MAX, LIMIT - FIRST - PICK_GAP - pickWidth) or RANGE_MAX
+        local room = pickWidth > 0 and math.min(RANGE_MAX, LIMIT - self.first - PICK_GAP - pickWidth) or RANGE_MAX
         local amount = count == 0 and "no " .. v.unit .. "s" or S.Plural(count, v.unit)
         local stop = drawShown(steps.range, room, S.RangeName(filter) .. " (" .. amount .. ")")
         if pickWidth > 0 then W.Place(pick, stop + PICK_GAP, 2, pickWidth, 22) end
@@ -396,7 +399,7 @@ function B:DrawLine(sub, q)
         local text, owner = D.WhenInside(e) .. ", " .. D.Title(e) .. ", " .. Format.Duration(e.record.played), nil
         if kind == "run" then text = text .. D.ResultText(e) end
         if e.name then owner = e end
-        drawShown(steps[kind], x - CLEAR - FIRST - (PICK - 1), text, owner)
+        drawShown(steps[kind], x - CLEAR - self.first - (PICK - 1), text, owner)
     end
 
     drawStepper(self.older, 1, "controls.artStepLeft")
