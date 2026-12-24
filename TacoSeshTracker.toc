@@ -5,7 +5,7 @@
 ## Version: 0.24.1
 ## SavedVariables: TacoSeshDB
 ## OptionalDeps: Auctionator
-## IconTexture: Interface\Icons\INV_Misc_Food_15
+## IconTexture: Interface\AddOns\TacoSeshTracker\Media\icon.tga
 ## AddonCompartmentFunc: TacoSesh_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: TacoSesh_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: TacoSesh_OnAddonCompartmentLeave

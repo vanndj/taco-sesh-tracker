@@ -4,7 +4,7 @@ _G.TacoSeshTracker = ns
 
 ns.VERSION = "0.24.1"
 ns.DB_VERSION = 2
-ns.ICON = "Interface\\Icons\\INV_Misc_Food_15"
+ns.ICON = "Interface\\AddOns\\TacoSeshTracker\\Media\\icon.tga"
 
 ---------------------------------------------------------------------------
 -- Modules
