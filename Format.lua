@@ -13,17 +13,20 @@ function Format.Duration(sec)
     return floor(m / 60) .. "h " .. (m % 60) .. "m"
 end
 
--- A record's played time, with the time away when there was any to speak of: "1h 12m, 12m away".
+-- A record's played time, with the time away when there was any to speak of: "1h 12m, 12min AFK".
 -- A record without `away` is from before it was recorded, and says nothing about it.
 function Format.Played(record)
     local away = Format.Away(record)
     return Format.Duration(record.played) .. (away and ", " .. away or "")
 end
 
--- "12m away"; nil under a minute and when it isn't known.
+-- "6min AFK", from an hour up "1h 5min AFK"; nil under a minute and when it isn't known.
 function Format.Away(record)
     local away = tonumber(record.away) or 0
-    return away >= 60 and Format.Duration(away) .. " away" or nil
+    if away < 60 then return nil end
+    local m = floor(away / 60)
+    local hours = m >= 60 and floor(m / 60) .. "h " or ""
+    return hours .. (m % 60) .. "min AFK"
 end
 
 -- The two largest non-zero units of a copper amount, each number followed by its unit label.

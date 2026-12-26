@@ -461,7 +461,7 @@ function S.Notes(sub)
     for i, text in ipairs(F.Notes(sub.view, sub.total)) do notes[i] = text end
     local known = T.Known(sub.total, "away")
     if sub.away >= 60 and known < sub.total.sessions then
-        notes[#notes + 1] = "Time away: recorded in " .. Format.Number(known) .. " of " .. plural(sub.total.sessions, sub.unit) .. "."
+        notes[#notes + 1] = "AFK time: recorded in " .. Format.Number(known) .. " of " .. plural(sub.total.sessions, sub.unit) .. "."
     end
     return notes
 end

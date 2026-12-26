@@ -118,6 +118,12 @@ test("every column of a session", function()
     hasNot(ns.ExportBox.parts[1], "|")
 end)
 
+test("the text summary names the AFK time", function()
+    local ns = start(function(ns, t) return { session(ns, t - DAY, { played = 7200, away = 3900 }) } end)
+    export(); pick(ns, "text")
+    has(ns.ExportBox.parts[1], " played (1h 5min AFK)\n")
+end)
+
 test("the open session is in progress, and too short for a rate", function()
     local ns = start()
     export()

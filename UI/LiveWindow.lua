@@ -1,7 +1,7 @@
 -- Taco Sesh Tracker: small movable window with live session stats.
 -- Layout ("Hero bar"): header, optional run badge with the dungeon's bosses, one big number with its bar, then a row
--- for each other stat that was earned (honor, reputation, gold), then kills, deaths and loot, and on
--- the right how the session's battlegrounds went or how much of the loot was notable.
+-- for each other stat that was earned (honor, reputation, gold), then kills, deaths and loot, with
+-- how much of the loot was notable after it, or on the right how the session's battlegrounds went.
 -- The big number follows the play: honor in a battleground, XP while leveling, gold at max
 -- level. The right-click menu can pin one instead. A battleground that pays reputation shows
 -- two, honor and reputation, each with its own bar. A compact view shrinks it to two lines.
@@ -26,6 +26,7 @@ LW.HERO_CHOICES = {
 
 local WIDTH, PAD, ROW = 220, 8, 14
 local ARROW_ROOM = 20 -- between the header and the clock, for the compact view's arrow
+local NOTABLE_GAP = 6 -- between the loot count and the notable loot
 -- The pad left and right of the rows, which a theme's art may widen (see ApplyArt).
 local SIDE = PAD
 
@@ -289,12 +290,13 @@ local function setDeaths(s, L)
     L.loot:SetPoint("LEFT", deaths > 0 and L.deaths or L.kills, "RIGHT", deaths > 0 and 8 or 12, 0)
 end
 
--- The right end of the bottom row: how the matches went while the newest run is a battleground,
--- otherwise the notable loot.
-local function setBottomRight(s, L)
+-- The last text of the bottom row: how the matches went while the newest run is a battleground, at
+-- the right end, otherwise the notable loot, after the loot count. Layout places it.
+local function setNotable(s, L)
     local newest = s.runs[#s.runs]
     local matches = newest and newest.kind == "battleground" and Stats.Matches(s.runs)
-    if not matches or matches.played == 0 then
+    LW.notableBesideLoot = not matches or matches.played == 0
+    if LW.notableBesideLoot then
         local notable = #s.stats.loot.notable
         L.notable:SetText(notable > 0 and (GREEN .. notable .. " notable|r") or "")
         return
@@ -313,12 +315,12 @@ function LW:SetHeroSize(size)
     Theme:FontSize(self.lines.hero, size, "text.heroFlags")
 end
 
--- The clock, and left of it "Away" while the player is, or how much of the session they were. That
+-- The clock, and left of it "AFK" while the player is, or how much of the session they were. That
 -- last note goes when the header leaves no room for it; the tooltip has it too.
 local function setTime(s, L)
     local clock = LW.ICONS.clock .. Format.Duration(s.played)
     if ns.Session:IsAway() then
-        L.time:SetText(AMBER .. "Away|r  " .. clock)
+        L.time:SetText(AMBER .. "AFK|r  " .. clock)
         return
     end
     local away = Format.Away(s)
@@ -362,7 +364,7 @@ function LW:SetTexts(s)
         .. (blows > 0 and ("  " .. Format.Number(blows) .. GREY .. " KB|r") or ""))
     L.loot:SetText(LW.ICONS.loot .. Format.Number(loot.count))
     setDeaths(s, L)
-    setBottomRight(s, L)
+    setNotable(s, L)
     return pieces, faction ~= nil
 end
 
@@ -389,6 +391,22 @@ end
 local function number(v, default)
     if type(v) == "number" then return v end
     return default
+end
+
+-- Puts the notable loot after the loot count, cut to its number when the row has no room for the
+-- word, or the match record at the right end. Comes after ApplyArt, which sets the sizes.
+function LW:PlaceNotable(y)
+    local L = self.lines
+    if not self.notableBesideLoot then return placeRight(L.notable, y) end
+    L.notable:ClearAllPoints()
+    L.notable:SetPoint("LEFT", L.loot, "RIGHT", NOTABLE_GAP, 0)
+    local deaths = L.deaths:GetStringWidth() or 0
+    local used = (L.kills:GetStringWidth() or 0) + (deaths > 0 and 8 + deaths + 8 or 12)
+        + (L.loot:GetStringWidth() or 0) + NOTABLE_GAP + (L.notable:GetStringWidth() or 0)
+    local word = L.notable:GetText() -- the client gives nil for no text
+    if word and used > self.width - 2 * SIDE then
+        L.notable:SetText((word:gsub(" notable", "")))
+    end
 end
 
 -- Sizes the window by the theme's art (frame.liveArt), or by the plain numbers when it has none
@@ -600,7 +618,8 @@ function LW:Layout(hasRun, pieces, isPair)
     y = y - 6 - look.below
     L.kills:Show(); L.loot:Show(); L.notable:Show()
     L.deaths:SetShown((L.deaths:GetText() or "") ~= "")
-    place(L.kills, y); placeRight(L.notable, y)
+    place(L.kills, y)
+    self:PlaceNotable(y)
     y = y - ROW
     self.frame:SetHeight(PAD - 2 - y + look.bottom)
 end
@@ -1295,7 +1314,7 @@ function LW:Create()
     lines.deaths = text(f)
     lines.deaths:SetPoint("LEFT", lines.kills, "RIGHT", 8, 0)
     lines.notable = text(f)
-    lines.notable:SetJustifyH("RIGHT")
+    lines.notable:SetJustifyH("RIGHT") -- for the match record at the right end
     self.lines = lines
 
     f:SetScript("OnDragStart", function(self)

@@ -38,7 +38,7 @@ test("a session's zones, best first, with the time beside each rate", function()
     local ns, H = open(function(ns) return { session(ns, time() - DAY, { [1] = "3600 0 1000 10 1", [2] = "1800 600 1000", [3] = "599 0 5000", travel = "120" }) } end)
     H:SetTab("xp"); H.pages.zones:Click(); eq(H.pages.zones.active:IsShown(), true)
     eq(page(H), "XP per hour by zone\nMulgore | 30m | 3,000\nDurotar | 1h 0m | 1,000\nUnder 10 active minutes\nTanaris | 9m | 30,050\nElsewhere\nTravel | 2m | 0")
-    local tip = hover(H, "Mulgore"); has(tip, "10m away"); has(tip, "Experience: 1,000, 3,000/hr"); has(tip, "Mobs killed: 0"); has(tip, "Deaths: 0")
+    local tip = hover(H, "Mulgore"); has(tip, "10min AFK"); has(tip, "Experience: 1,000, 3,000/hr"); has(tip, "Mobs killed: 0"); has(tip, "Deaths: 0")
     has(hover(H, "Tanaris"), "Too short to rank"); has(hover(H, "Travel"), "Flights")
 end)
 

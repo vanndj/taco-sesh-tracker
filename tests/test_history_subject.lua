@@ -65,7 +65,7 @@ end)
 
 test("time away is left out of a range's rate and in its played time", function()
     local _, S, v = view({ { honor = 1000, min = 120, away = 3600 } })
-    eq(S.Measure(S.Of(v), "honor").rate, 1000); eq(S.Record(S.Of(v), q("honor")).second, "Played 2h 0m, 1h 0m away")
+    eq(S.Measure(S.Of(v), "honor").rate, 1000); eq(S.Record(S.Of(v), q("honor")).second, "Played 2h 0m, 1h 0min AFK")
 end)
 
 test("a stat nobody earned is none, and one nobody recorded isn't zero", function()

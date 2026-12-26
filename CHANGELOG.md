@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Notable loot sits next to the loot count** at the bottom of the live window, instead of alone at the right edge. A battleground record stays on the right.
+- **AFK time reads `6min AFK`** instead of "6m away", everywhere it is shown, and the top of the live window says **AFK** while you are.
+
 ## 0.24.4 - 2026-12-25
 
 ### Fixed

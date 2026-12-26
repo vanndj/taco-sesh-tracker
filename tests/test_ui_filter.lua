@@ -502,7 +502,7 @@ test("away time says when older sessions didn't record it", function()
     local ns = boot(); local a, b = session(ns, time() - DAY), session(ns, time() - 2 * DAY)
     a.away, b.away = 600, nil
     local H = open(ns, { a, b }); H:SetTab("gold"); H:SetRange("week")
-    has(text(H.record.second), "10m away")
+    has(text(H.record.second), "10min AFK")
     local function said() mock.tooltip = {}; return hover(H.record.host) .. "\n" .. page(H) end
     has(said(), "2 of 3 sessions")
     b.away = 0; H:Refresh(); hasNot(said(), "3 of 3 sessions")

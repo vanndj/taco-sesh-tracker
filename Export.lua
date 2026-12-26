@@ -445,7 +445,7 @@ function E.Summary(s)
     local total = F.Totals(v)
     local lines = { "Taco Sesh, " .. scope(s),
         plural(total.runs or total.sessions, total.runs and "run" or "session") .. ", " .. Format.Duration(total.played) .. " played"
-            .. ((total.away or 0) >= 60 and " (" .. Format.Duration(total.away) .. " away)" or "") }
+            .. ((total.away or 0) >= 60 and " (" .. Format.Away(total) .. ")" or "") }
     for _, line in ipairs(totalLines(s, total)) do lines[#lines + 1] = line end
     local list, shown = latest(s), 0
     if #list == 0 then return lines, 0, 0 end

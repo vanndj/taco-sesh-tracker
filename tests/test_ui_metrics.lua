@@ -79,6 +79,58 @@ test("a long record is shortened when the row is full", function()
     eq(text(live(ns).notable), "1-1-1")
 end)
 
+-- Where the notable text hangs: after the loot count, or at the right edge.
+local function beside(L)
+    local p = L.notable._points
+    eq(#p, 1, "one point")
+    if p[1][1] == "TOPRIGHT" then return false end
+    eq(p[1][1], "LEFT"); eq(p[1][2], L.loot); eq(p[1][3], "RIGHT"); eq(p[1][4], 6); eq(p[1][5], 0)
+    return true
+end
+
+test("notable loot sits after the loot count, a match record at the right edge", function()
+    local ns = boot(setup); local L = live(ns)
+    eq(beside(L), true) -- empty
+    ns.Session:Current().stats.loot.notable = { "[Sword]" }
+    eq(beside(live(ns)), true)
+    FireEvent("PLAYER_DEAD"); eq(beside(live(ns)), true)
+    enterBG(); Tick(60); finish(0); eq(beside(live(ns)), false)
+    leave(); Tick(30); eq(beside(live(ns)), false)
+    ns.Session:StartRun("Farm"); eq(beside(live(ns)), true)
+    ns.Session:StopRun(); enterBG(); Tick(60); finish(1); eq(beside(live(ns)), false)
+end)
+
+test("notable loot is cut to its number when the row is full, in every theme", function()
+    for _, key in ipairs({ "default", "classic", "blizzard" }) do
+        local ns = boot(setup); ns.Theme:SetTheme(key)
+        local st = ns.Session:Current().stats
+        for i = 1, 80 do st.loot.notable[i] = "[Item]" end
+        st.kills, st.deaths, st.loot.count = 12345, 12, 1234
+        local L = live(ns)
+        eq(text(L.notable), "80 notable", key)
+        local function row()
+            return L.kills:GetStringWidth() + 8 + L.deaths:GetStringWidth() + 8 + L.loot:GetStringWidth()
+                + 6 + L.notable:GetStringWidth()
+        end
+        ok(row() <= 204, key .. ": " .. row())
+        st.killingBlows = 250
+        eq(text(live(ns).notable), "80", key)
+        ok(L.notable:GetText():find(ns.Theme:Code("semantic.positive"), 1, true), "green")
+        ok(row() <= 204, key .. ": " .. row()); eq(beside(L), true)
+        st.killingBlows = 0
+        eq(text(live(ns).notable), "80 notable", key)
+    end
+end)
+
+test("a full row with no notable loot causes no error", function()
+    local ns = boot(setup); local st = ns.Session:Current().stats
+    local L = ns.LiveWindow.lines
+    local get = L.notable.GetText
+    L.notable.GetText = function(self) local t = get(self); if t ~= "" then return t end end -- as the client does
+    st.kills, st.killingBlows, st.deaths, st.loot.count = 123456, 23456, 1234, 123456
+    ns.LiveWindow:Refresh()
+end)
+
 test("the compact line names the result", function()
     local ns = boot(setup); ns.LiveWindow:SetCompact(true); enterBG(); Tick(840); finish(0)
     has(text(live(ns).compactLeft), "Alterac Valley Won  14m")

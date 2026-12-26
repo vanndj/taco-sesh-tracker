@@ -279,12 +279,12 @@ local function played(ns, e) local r = record(ns, e); return plain(r.second), pl
 test("the live window notes away time beside the clock", function()
     local ns = boot()
     Tick(600); eq(header(ns), "10m")
-    setAway(true); eq(header(ns), "Away 10m")
-    ok(ns.LiveWindow.lines.time:GetText():find(ns.Theme:Code("semantic.capLive") .. "Away", 1, true), "amber")
+    setAway(true); eq(header(ns), "AFK 10m")
+    ok(ns.LiveWindow.lines.time:GetText():find(ns.Theme:Code("semantic.capLive") .. "AFK", 1, true), "amber")
     Tick(30); setAway(false); eq(header(ns), "10m")
     setAway(true); Tick(690); setAway(false)
-    eq(header(ns), "12m away 22m")
-    ns.LiveWindow:SetCompact(true); eq(header(ns), "12m away 22m")
+    eq(header(ns), "12min AFK 22m")
+    ns.LiveWindow:SetCompact(true); eq(header(ns), "12min AFK 22m")
 end)
 
 test("the note gives way when the top line is too full, but not while away", function()
@@ -293,7 +293,35 @@ test("the note gives way when the top line is too full, but not while away", fun
     local L = ns.LiveWindow.lines
     L.header.GetStringWidth = function() return 150 end
     eq(header(ns), "12m")
-    setAway(true); eq(header(ns), "Away 12m")
+    setAway(true); eq(header(ns), "AFK 12m")
+end)
+
+test("the AFK time is worded in minutes, and hours from an hour up", function()
+    local ns = boot()
+    local Away = ns.Format.Away
+    eq(Away({}), nil); eq(Away({ away = 59 }), nil)
+    eq(Away({ away = 60 }), "1min AFK"); eq(Away({ away = 360 }), "6min AFK")
+    eq(Away({ away = 3599 }), "59min AFK"); eq(Away({ away = 3600 }), "1h 0min AFK")
+    eq(Away({ away = 3900 }), "1h 5min AFK")
+    eq(ns.Format.Played({ played = 7560, away = 3900 }), "2h 6m, 1h 5min AFK")
+end)
+
+test("a long AFK note fits the top line or gives way, in every theme", function()
+    for _, key in ipairs({ "default", "classic", "blizzard" }) do
+        for _, t in ipairs({ { away = 3900, played = 7560, kept = true }, { away = 46740, played = 359940 } }) do
+            local ns = boot()
+            ns.Theme:SetTheme(key)
+            local s, L = ns.Session:Current(), ns.LiveWindow.lines
+            s.away, s.played = t.away, t.played
+            ns.LiveWindow:Refresh(); ns.LiveWindow:Refresh()
+            local shown, header_ = header(ns), L.header._points[1]
+            local beside = header_[1] == "TOPLEFT" and L.header:GetStringWidth() or 0
+            if shown:find("AFK", 1, true) then
+                ok(beside + 20 + L.time:GetStringWidth() <= 204, key .. " overflows: " .. shown)
+            end
+            if t.kept then ok(shown:find("1h 5min AFK", 1, true), key .. ": " .. shown) end
+        end
+    end
 end)
 
 test("the hover, the minimap button and the history name the away time", function()
@@ -301,16 +329,16 @@ test("the hover, the minimap button and the history name the away time", functio
     Tick(3600); setAway(true); Tick(720); setAway(false)
     ns:Fire("DEATH"); ns:Fire("XP", "kill", 500)
     ns.LiveTooltip:Show(ns.LiveWindow.frame)
-    ok(tipText(ns):find("Played 1h 12m, 12m away, 1 death", 1, true), tipText(ns))
-    ok(table.concat(ns.MinimapButton:TooltipLines(), "\n"):find("Time: 1h 12m, 12m away", 1, true))
+    ok(tipText(ns):find("Played 1h 12m, 12min AFK, 1 death", 1, true), tipText(ns))
+    ok(table.concat(ns.MinimapButton:TooltipLines(), "\n"):find("Time: 1h 12m, 12min AFK", 1, true))
     local e = ns.HistoryData.Entries(ns.char, true)[1]
     local second, first = played(ns, e)
-    eq(second, "Played 1h 12m, 12m away, 1 death"); ok(first:find("level 20", 1, true), first)
-    ok(ns.HistoryData.BarLines(e, Q)[2]:find("1h 12m, 12m away", 1, true))
+    eq(second, "Played 1h 12m, 12min AFK, 1 death"); ok(first:find("level 20", 1, true), first)
+    ok(ns.HistoryData.BarLines(e, Q)[2]:find("1h 12m, 12min AFK", 1, true))
     local H = ns.History; H:Toggle()
-    eq(plain(H.record.second:GetText()), "Played 1h 12m, 12m away, 1 death")
+    eq(plain(H.record.second:GetText()), "Played 1h 12m, 12min AFK, 1 death")
     local bar = H.chart.bars[1]; bar:GetScript("OnEnter")(bar)
-    ok(plain(table.concat(mock.tooltip, "\n")):find("1h 12m, 12m away", 1, true), table.concat(mock.tooltip, "\n"))
+    ok(plain(table.concat(mock.tooltip, "\n")):find("1h 12m, 12min AFK", 1, true), table.concat(mock.tooltip, "\n"))
 end)
 
 test("no away time is named when there was under a minute, or it wasn't recorded", function()

@@ -710,7 +710,13 @@ for _, name in ipairs({ "idle", "leveling", "run", "pair" }) do
                     eq(L.compactLeft._points[1][2], want.side); eq(L.compactRight._points[1][2], -want.side)
                     eq(L.compactLeft._points[1][3], -want.top - 14 - want.gap)
                 else
-                    eq(L.kills._points[1][2], want.side); eq(L.notable._points[1][2], -want.side)
+                    eq(L.kills._points[1][2], want.side)
+                    local anchor = L.notable._points[#L.notable._points]
+                    if ns.LiveWindow.notableBesideLoot then
+                        eq(#L.notable._points, 1); eq(anchor[1], "LEFT"); eq(anchor[2], L.loot); eq(anchor[3], "RIGHT"); eq(anchor[4], 6)
+                    else
+                        eq(anchor[1], "TOPRIGHT"); eq(anchor[2], -want.side)
+                    end
                     eq(L.hero._points[1][2], want.side)
                     if LW.bar:IsShown() then
                         eq(LW.bar._points[1][2], want.side); eq(LW.bar._points[2][2], -want.side)
