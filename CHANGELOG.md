@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **Gyth** in Blackrock Spire is ticked off together with Warchief Rend Blackhand, with the same time.
 - **Bosses the game doesn't announce**, such as Solakar Flamewreath, and rares are ticked off sooner: when they die, where the game says what died, when you or someone in your group has the body targeted, or when you loot it, instead of when you mouse over the body. If the game hides that during the fight, the addon looks again when combat ends.
 
 ## 0.24.2 - 2026-12-23

@@ -217,6 +217,11 @@ function B:OnEncounter(id, name)
     if boss then
         changed = add(run, key, boss.name, boss.wing, id, "encounter")
         if boss.wing and b.wing ~= boss.wing then b.wing, changed = boss.wing, true end
+        -- What died in this fight. Without an ID of its own it never shows a reset: the encounter's does.
+        for _, other in ipairs(dataOf(b).bosses) do
+            if other.with and hasEncounter(boss, other.with)
+                and add(run, keyOf(other), other.name, other.wing, nil, "encounter") then changed = true end
+        end
     else
         changed = add(run, key, name, b.wing, id, "encounter")
     end

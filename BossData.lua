@@ -3,6 +3,7 @@
 --   encounter  ID in ENCOUNTER_END and BOSS_KILL; missing where it isn't confirmed, and for most
 --              rares, which have none. Those are recognized by name and NPC ID instead.
 --   also       further encounter IDs that count as this boss
+--   with       encounter ID of the fight this boss dies in: winning it marks this boss dead too
 --   npc        creature ID
 --   aka        another name the game may use for it
 --   rare       not always there; never counts toward the total
@@ -329,7 +330,7 @@ ns.BossData = {
             { name = "Pyroguard Emberseer", encounter = 3062, npc = 9816, wing = "Upper Spire" },
             { name = "Solakar Flamewreath", npc = 10264, wing = "Upper Spire" },
             { name = "Goraluk Anvilcrack", npc = 10899, wing = "Upper Spire" },
-            { name = "Gyth", npc = 10339, wing = "Upper Spire" },
+            { name = "Gyth", npc = 10339, with = 3063, wing = "Upper Spire" },
             { name = "Warchief Rend Blackhand", encounter = 3063, npc = 10429, wing = "Upper Spire" },
             { name = "The Beast", encounter = 3068, npc = 10430, wing = "Upper Spire" },
             { name = "General Drakkisath", encounter = 3069, npc = 10363, wing = "Upper Spire" },

@@ -637,3 +637,64 @@ test("hidden GUIDs of deaths and loot are counted on the run", function()
     ns.Session:ActiveRun().bosses.hidden = 5
     FireEvent("LOOT_OPENED"); eq(hidden().loot, 1)
 end)
+
+-- A boss that dies in another boss's fight (Gyth, in Warchief Rend Blackhand's)
+local REND, GYTH = 3063, 10339
+local function spire()
+    local ns = boot()
+    mock.inInstance, mock.instanceType, mock.instanceName, mock.mapID, mock.subZone =
+        true, "party", "Blackrock Spire", 229, "Blackrock Stadium"
+    FireEvent("PLAYER_ENTERING_WORLD", false, false)
+    return ns
+end
+local function kills(ns) return ns.Session:ActiveRun().bosses.kills end
+local function rend() kill(REND, "Warchief Rend Blackhand") end
+
+test("Rend's encounter marks him and Gyth at the same second, telling the addon once", function()
+    local ns = spire()
+    Tick(600)
+    local fired = counter(ns)
+    ended(REND, "Warchief Rend Blackhand", 0); eq(row(ns, "Gyth").killed, false)
+    rend()
+    eq(row(ns, "Gyth").at, 600); eq(row(ns, "Warchief Rend Blackhand").at, 600)
+    eq(kills(ns)["n" .. GYTH].via, "encounter"); eq(kills(ns)["n" .. GYTH].id, nil); eq(fired[1], 1)
+end)
+
+test("Gyth's body seen or reported after Rend's fight changes nothing", function()
+    local ns = spire()
+    Tick(600); rend(); Tick(120)
+    local fired = counter(ns)
+    corpse("mouseover", GYTH); FireEvent("UPDATE_MOUSEOVER_UNIT")
+    mock.lootSources = { creature(GYTH) }; FireEvent("LOOT_OPENED")
+    FireEvent("UNIT_DIED", creature(GYTH)); Tick(1)
+    eq(row(ns, "Gyth").at, 600); eq(row(ns, "Warchief Rend Blackhand").at, 600); eq(fired[1], 0)
+end)
+
+test("an earlier sighting of Gyth keeps its own time", function()
+    local ns = spire()
+    Tick(600); FireEvent("UNIT_DIED", creature(GYTH)); Tick(22); rend()
+    eq(row(ns, "Gyth").at, 600); eq(row(ns, "Warchief Rend Blackhand").at, 622)
+end)
+
+test("a second Rend kill after a reset moves both to the new list", function()
+    local ns = spire()
+    rend(); Tick(30); kill(3062, "Pyroguard Emberseer"); Tick(600); rend()
+    eq(row(ns, "Pyroguard Emberseer").killed, false)
+    eq(row(ns, "Gyth").at, 0); eq(row(ns, "Warchief Rend Blackhand").at, 0)
+end)
+
+test("a second Rend kill after coming back splits the run with both in the new one", function()
+    local ns = spire()
+    Tick(60); rend()
+    local old = ns.Session:ActiveRun()
+    mock.inInstance, mock.instanceType, mock.mapID = false, "none", nil
+    FireEvent("PLAYER_ENTERING_WORLD", false, false); Tick(120)
+    mock.inInstance, mock.instanceType, mock.mapID = true, "party", 229
+    FireEvent("PLAYER_ENTERING_WORLD", false, false); Tick(90)
+    rend()
+    local new = ns.Session:ActiveRun()
+    ok(new ~= old, "no new run")
+    ok(row(ns, "Gyth").killed and row(ns, "Warchief Rend Blackhand").killed)
+    eq(row(ns, "Gyth").at, row(ns, "Warchief Rend Blackhand").at)
+    ok(old.bosses.kills["n" .. GYTH] and old.bosses.kills["e" .. REND])
+end)

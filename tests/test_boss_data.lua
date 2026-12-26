@@ -98,3 +98,14 @@ test("every encounter seen in the game is in the data", function()
         for _, id in ipairs(ids) do ok(known[map .. ":" .. id], "map " .. map .. " lacks encounter " .. id) end
     end
 end)
+
+test("a boss that dies in another's fight names an encounter of its own instance", function()
+    local ns = boot()
+    for map, data in pairs(ns.BossData) do
+        local known = {}
+        for _, boss in ipairs(data.bosses) do if boss.encounter then known[boss.encounter] = true end end
+        for _, boss in ipairs(data.bosses) do
+            if boss.with then ok(known[boss.with] and not boss.encounter, map .. ": " .. boss.name) end
+        end
+    end
+end)
