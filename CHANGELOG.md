@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.4 - 2026-12-25
 
 ### Fixed
 - **The boss list stays put when you die** in a dungeon or raid: it no longer disappears while you run back as a ghost, and in Blackrock Spire, once something has died in your half of the Spire, it keeps showing that half on the way instead of switching to the other one.

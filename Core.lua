@@ -2,7 +2,7 @@
 local ADDON_NAME, ns = ...
 _G.TacoSeshTracker = ns
 
-ns.VERSION = "0.24.3"
+ns.VERSION = "0.24.4"
 ns.DB_VERSION = 2
 ns.ICON = "Interface\\AddOns\\TacoSeshTracker\\Media\\icon.tga"
 
