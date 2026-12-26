@@ -350,3 +350,9 @@ test("leaving the window from a fold line hides the grip and the compact arrow",
     LW.frame._over = nil; f:GetScript("OnLeave")(f)
     eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), false)
 end)
+
+test("a death nobody hovered over shows in the list at once", function()
+    local ns = inside()
+    FireEvent("UNIT_DIED", "Creature-0-4170-209-18-10081-00005A1B2C")
+    eq(shown(ns)[9], "+ 1 killed")
+end)

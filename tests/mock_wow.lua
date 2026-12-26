@@ -560,6 +560,7 @@ function ResetMock()
     }
     _G.GetRealZoneText = function() return mock.zoneText end
     _G.GetSubZoneText = function() return mock.subZone end
+    _G.UnitExists = function(unit) return mock.guids[unit] ~= nil end
     _G.UnitIsDead = function(unit)
         if mock.dead[unit] == nil then return false end
         return mock.dead[unit]

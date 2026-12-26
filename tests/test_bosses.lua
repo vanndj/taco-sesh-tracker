@@ -480,3 +480,160 @@ test("a boss carried into a new session that dies again later starts the list ov
     Tick(120); kill(ANTUSUL, "Antu'sul")
     eq(count(ns), "1/8"); eq(row(ns, "Antu'sul").at, 0); eq(row(ns, "Theka the Martyr").killed, false)
 end)
+
+-- Bosses without an encounter event: noticed when they die
+local function record(ns, npc) return ns.Session:ActiveRun().bosses.kills["n" .. npc] end
+-- How often BOSS_CHANGED fires from now on.
+local function counter(ns)
+    local n = { 0 }
+    ns:On("BOSS_CHANGED", function() n[1] = n[1] + 1 end)
+    return n
+end
+local DUSTWRAITH = 10081
+local function corpse(unit, npc) mock.guids[unit], mock.dead[unit] = creature(npc or DUSTWRAITH), true end
+
+test("UNIT_DIED marks a listed rare once", function()
+    local ns = inside()
+    local fired = counter(ns)
+    FireEvent("UNIT_DIED", creature(DUSTWRAITH)); FireEvent("UNIT_DIED", creature(DUSTWRAITH)); Tick(1)
+    eq(row(ns, "Dustwraith").killed, true); eq(record(ns, DUSTWRAITH).via, "died"); eq(fired[1], 1)
+end)
+
+test("the group's kill with a readable GUID marks it", function()
+    local ns = inside()
+    local fired = counter(ns)
+    FireEvent("PARTY_KILL", "Player-1", creature(DUSTWRAITH)); Tick(1)
+    eq(row(ns, "Dustwraith").killed, true); eq(record(ns, DUSTWRAITH).via, "died"); eq(fired[1], 1)
+end)
+
+test("UNIT_DIED counts no kill, and does nothing outside an instance or for a secret or a player", function()
+    local ns = inside()
+    local kills = ns.Session:Current().kills
+    FireEvent("UNIT_DIED", creature(DUSTWRAITH))
+    eq(ns.Session:Current().kills, kills)
+    FireEvent("UNIT_DIED", mock.secret()); FireEvent("UNIT_DIED", nil)
+    Tick(1); corpse("target", 10082)
+    FireEvent("UNIT_DIED", "Player-4170-00005A1B"); Tick(1); eq(row(ns, "Zerillis").killed, false)
+    ns = boot()
+    corpse("target")
+    FireEvent("UNIT_DIED", creature(DUSTWRAITH)); FireEvent("PLAYER_REGEN_ENABLED"); Tick(1)
+    eq(ns.Session:ActiveRun(), nil)
+end)
+
+test("a body under the mouse, on the focus or on a party or raid member's target is found after a death", function()
+    for _, case in ipairs({ { "mouseover", "mouseover" }, { "focus", "focus" }, { "party3target", "group" },
+        { "raid27target", "group", true } }) do
+        local ns = inside()
+        mock.raid = case[3] or false
+        local fired = counter(ns)
+        corpse(case[1])
+        FireEvent("UNIT_DIED", mock.secret()); Tick(1)
+        eq(record(ns, DUSTWRAITH) and record(ns, DUSTWRAITH).via, case[2], case[1]); eq(fired[1], 1, case[1])
+    end
+end)
+
+test("a death that shows a moment late is found by the second look", function()
+    local ns = inside()
+    mock.guids.party1target = creature(DUSTWRAITH)
+    FireEvent("UNIT_DIED", mock.secret()); Tick(0.2)
+    mock.dead.party1target = true; Tick(1)
+    eq(row(ns, "Dustwraith").killed, true)
+end)
+
+test("a living unit is never marked", function()
+    local ns = inside()
+    for _, unit in ipairs({ "target", "mouseover", "focus", "party1target" }) do mock.guids[unit] = creature(DUSTWRAITH) end
+    FireEvent("PARTY_KILL", "Player-1", creature(7789)); FireEvent("UNIT_DIED", mock.secret()); Tick(1)
+    FireEvent("PLAYER_REGEN_ENABLED"); Tick(1)
+    eq(row(ns, "Dustwraith").killed, false)
+end)
+
+test("a dead player with a rare's name on a group member's target doesn't count", function()
+    local ns = inside()
+    mock.guids.party1target, mock.dead.party1target = mock.secret(), true
+    mock.names.party1target, mock.players.party1target = "Dustwraith", true
+    FireEvent("UNIT_DIED", mock.secret()); Tick(1)
+    eq(row(ns, "Dustwraith").killed, false)
+end)
+
+test("what was hidden during the fight is found when combat ends", function()
+    local ns = inside()
+    local guid, dead = mock.secret(), mock.secret()
+    mock.guids.target, mock.dead.target, mock.names.target = guid, dead, mock.secret()
+    FireEvent("PARTY_KILL", mock.secret(), mock.secret()); Tick(1)
+    eq(row(ns, "Dustwraith").killed, false)
+    FireEvent("PLAYER_REGEN_ENABLED")
+    corpse("target"); Tick(1) -- readable a moment after combat
+    eq(row(ns, "Dustwraith").killed, true); eq(record(ns, DUSTWRAITH).via, "target")
+end)
+
+test("the look after combat happens once, and not after leaving", function()
+    local ns = inside()
+    FireEvent("UNIT_DIED", mock.secret()); Tick(1)
+    FireEvent("PLAYER_REGEN_ENABLED"); Tick(1)
+    corpse("target"); FireEvent("PLAYER_REGEN_ENABLED"); Tick(1)
+    eq(row(ns, "Dustwraith").killed, false)
+    mock.dead.target = false
+    FireEvent("UNIT_DIED", mock.secret()); Tick(1)
+    leave(); Tick(30); enter("Zul'Farrak")
+    mock.dead.target = true; FireEvent("PLAYER_REGEN_ENABLED"); Tick(1)
+    eq(row(ns, "Dustwraith").killed, false)
+end)
+
+test("each way of seeing a kill is saved with it", function()
+    local ns = inside()
+    kill(ANTUSUL); eq(ns.Session:ActiveRun().bosses.kills["e" .. ANTUSUL].via, "encounter")
+    corpse("target"); FireEvent("PLAYER_TARGET_CHANGED"); eq(record(ns, DUSTWRAITH).via, "target")
+    corpse("mouseover", 10082); FireEvent("UPDATE_MOUSEOVER_UNIT"); eq(record(ns, 10082).via, "mouseover")
+    mock.lootSources = { creature(10080) }; FireEvent("LOOT_OPENED"); eq(record(ns, 10080).via, "loot")
+    ns = inside()
+    FireEvent("CHAT_MSG_COMBAT_XP_GAIN", "Dustwraith dies, you gain 310 experience.")
+    eq(record(ns, DUSTWRAITH).via, "xp")
+    mock.locks[THEKA] = true; FireEvent("UPDATE_INSTANCE_INFO")
+    eq(ns.Session:ActiveRun().bosses.kills["e" .. THEKA].via, "lock")
+    ns.Session:NewSession()
+    eq(record(ns, DUSTWRAITH).via, "xp")
+end)
+
+test("a hidden loot GUID with a readable dead unit marks the boss", function()
+    for _, unit in ipairs({ "softinteract", "mouseover", "target" }) do
+        local ns = inside()
+        mock.guids[unit], mock.dead[unit], mock.names[unit] = mock.secret(), true, "Dustwraith"
+        mock.lootSources = { mock.secret() }
+        FireEvent("LOOT_OPENED")
+        eq(row(ns, "Dustwraith").killed, true, unit)
+        eq(ns.Session:ActiveRun().bosses.kills["n" .. DUSTWRAITH].via, "loot", unit)
+    end
+end)
+
+test("hidden loot with only secrets or a living unit marks nothing", function()
+    local ns = inside()
+    mock.lootSources = { mock.secret() }
+    mock.guids.target, mock.dead.target, mock.names.target = mock.secret(), mock.secret(), mock.secret()
+    FireEvent("LOOT_READY")
+    mock.guids.mouseover, mock.dead.mouseover, mock.names.mouseover = mock.secret(), true, mock.secret()
+    mock.guids.softinteract, mock.names.softinteract = mock.secret(), "Dustwraith" -- alive
+    FireEvent("LOOT_OPENED")
+    eq(row(ns, "Dustwraith").killed, false)
+end)
+
+test("the soft interact body is found after a death", function()
+    local ns = inside()
+    corpse("softinteract")
+    FireEvent("UNIT_DIED", mock.secret()); Tick(1)
+    eq(record(ns, DUSTWRAITH).via, "softinteract")
+end)
+
+test("hidden GUIDs of deaths and loot are counted on the run", function()
+    local ns = inside()
+    local function hidden() return ns.Session:ActiveRun().bosses.hidden end
+    FireEvent("UNIT_DIED", creature(7789)); eq(hidden(), nil)
+    FireEvent("UNIT_DIED", mock.secret()); FireEvent("PARTY_KILL", mock.secret(), mock.secret())
+    eq(hidden().died, 2)
+    mock.lootSources = { mock.secret(), creature(7789) }
+    FireEvent("LOOT_OPENED"); eq(hidden().loot, 1); eq(hidden().died, 2)
+    ns.Session:ActiveRun().bosses.hidden = { died = "x" }
+    FireEvent("UNIT_DIED", mock.secret()); eq(hidden().died, 1)
+    ns.Session:ActiveRun().bosses.hidden = 5
+    FireEvent("LOOT_OPENED"); eq(hidden().loot, 1)
+end)

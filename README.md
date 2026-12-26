@@ -46,7 +46,7 @@ Inside a dungeon or raid, the live window lists its bosses under the run's name:
 - Places with several wings (Scarlet Monastery, Stratholme, Blackrock Spire, Dire Maul) show only your wing as soon as the addon can tell which one it is. In Dire Maul that takes a boss kill.
 - Summoned and quest bosses appear once they die. The list starts over when the instance is reset, along with the run (see above).
 
-A rare is spotted by its XP message, by targeting or pointing at its body, or by looting it. At max level there is no XP message, so one you never target or loot may stay on the list as alive.
+Rares, and the few bosses the game doesn't announce, are spotted when they die (where the game says what died), by their XP message, by a dead target, focus or mouseover, yours or a group member's target, or by looting them. Inside a dungeon or raid the game can hide this during a fight, so the addon looks again when combat ends. At max level there is no XP message, so if the game hides the death and nobody targets the body and you never point at it or loot it, it stays on the list as alive.
 
 The list belongs to the run. Bosses that died before you joined a normal dungeon, while you were a ghost outside, or before the run started over (`/taco new`, or more than 10 minutes outside) show as alive. Outside English clients, a wing may only be known after a boss kill.
 

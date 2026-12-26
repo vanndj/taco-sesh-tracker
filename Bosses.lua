@@ -2,15 +2,24 @@
 -- Fires BOSS_CHANGED when what List() returns has changed.
 --
 -- Kills come from ENCOUNTER_END and BOSS_KILL. Rares and a few bosses have neither, so those are
--- also recognized by their XP message, as a dead target or mouseover, and by looting them.
--- Inside instances any of that can be a secret value: check it before comparing or indexing.
+-- recognized when they die (the GUID in KILL and UNIT_DIED), by their XP message, as a dead unit
+-- (target, mouseover, focus, soft interact, a group member's target), and by looting them.
+-- Inside instances any of that can be a secret value: check it before comparing or indexing. The
+-- units are looked at again when combat ends, when the values may be readable.
 --
 -- Saved on the run, so it survives a reload, a disconnect and a trip outside:
 --   run.bosses = { map, wing, since = run.played when the instance was last reset,
 --                  left = true while outside, entered = run.played at the last return,
---                  kills = { [key] = { at, on, name, wing, id } } }
+--                  kills = { [key] = { at, on, name, wing, id, via } },
+--                  hidden = { died, loot } }
+--   hidden: how many reports of a death and of a loot source had a hidden GUID (one death or body can
+--   be reported twice). Missing until it happens; only there to find out what the client hides.
 --   at: seconds into the run, nil for a boss that was dead before; on: run.played when recorded;
---   id: the encounter that was reported, nil if it was recognized some other way.
+--   id: the encounter that was reported, nil if it was recognized some other way;
+--   via: how it was recognized: "encounter", "died" (the GUID of a death), "target", "mouseover",
+--   "focus", "softinteract", "group" (a group member's target), "xp", "loot" or "lock" (the game says
+--   it is dead).
+--   Older records have none. Only there to find out what works in game; nothing shows it.
 local _, ns = ...
 local B = ns:NewModule("Bosses")
 
@@ -111,20 +120,20 @@ local function startOver(b, kill, played)
 end
 
 -- Puts a kill on the record. Returns whether that changed anything.
-local function add(run, key, name, wing, id)
+local function add(run, key, name, wing, id, via)
     local b = record(run)
     local kill = killOf(b, key)
     local gap = kill and run.played - (tonumber(kill.on) or 0) or 0
     if kill and gap <= B.REPEAT then
         if kill.at then return false end
-        kill.at, kill.id = math.max(0, run.played - b.since), id -- the lock update came first
+        kill.at, kill.id, kill.via = math.max(0, run.played - b.since), id, via -- the lock update came first
         return true
     end
     if kill then
         if not id or (kill.id and kill.id ~= id) then return false end
         startOver(b, kill, run.played)
     end
-    b.kills[key] = { at = run.played - b.since, on = run.played, name = name, wing = wing, id = id }
+    b.kills[key] = { at = run.played - b.since, on = run.played, name = name, wing = wing, id = id, via = via }
     return true
 end
 
@@ -150,9 +159,9 @@ local function splitRun(run, died)
         elseif kill and (tonumber(kill.again) or -1) >= since then
             -- Seen dead again since the return, which only now counts as its death.
             local on = kill.again - since
-            b.kills[key] = { at = on, on = on, name = kill.name, wing = kill.wing }
+            b.kills[key] = { at = on, on = on, name = kill.name, wing = kill.wing, via = kill.againVia }
         end
-        if kill then kill.again = nil end
+        if kill then kill.again, kill.againVia = nil, nil end
     end
     from.wing, from.left, from.entered = leftWing or from.wing, nil, nil
     if unsure then from.unsure, b.unsure = true, true end
@@ -178,7 +187,7 @@ function B:CarryOver(old, run)
     for key in pairs(type(from.kills) == "table" and from.kills or {}) do
         local kill = killOf(from, key)
         if kill and not killOf(b, key) then
-            b.kills[key] = { on = run.played, name = kill.name, wing = kill.wing, id = kill.id }
+            b.kills[key] = { on = run.played, name = kill.name, wing = kill.wing, id = kill.id, via = kill.via }
         end
     end
     ns:Fire("BOSS_CHANGED")
@@ -206,17 +215,26 @@ function B:OnEncounter(id, name)
     if split then run = splitRun(run, split); b = record(run) end
     local changed
     if boss then
-        changed = add(run, key, boss.name, boss.wing, id)
+        changed = add(run, key, boss.name, boss.wing, id, "encounter")
         if boss.wing and b.wing ~= boss.wing then b.wing, changed = boss.wing, true end
     else
-        changed = add(run, key, name, b.wing, id)
+        changed = add(run, key, name, b.wing, id, "encounter")
     end
     if split then ns:Fire("RUN_CHANGED", run) end
     if changed then ns:Fire("BOSS_CHANGED") end
 end
 
+-- Notes on the run that the client hid the GUID of a "died" or "loot" report.
+local function countHidden(what)
+    local run = insideRun()
+    if not run then return end
+    local b = record(run)
+    if type(b.hidden) ~= "table" then b.hidden = {} end
+    b.hidden[what] = (tonumber(b.hidden[what]) or 0) + 1
+end
+
 -- A creature that is certainly dead.
-function B:OnDeadCreature(npc, name)
+function B:OnDeadCreature(npc, name, via)
     if not (npc or name) then return end
     local run = insideRun()
     if not run then return end
@@ -229,11 +247,11 @@ function B:OnDeadCreature(npc, name)
         -- should one show later, this was its death in the new instance (splitRun).
         local visit = run.visit
         if visit and (tonumber(kill.on) or 0) < visit.played and (tonumber(kill.again) or -1) < visit.played
-            and tick() then kill.again = run.played end
+            and tick() then kill.again, kill.againVia = run.played, via end
         return
     end
     run = tick()
-    if run and add(run, keyOf(boss), boss.name, boss.wing) then
+    if run and add(run, keyOf(boss), boss.name, boss.wing, nil, via) then
         b.wing = boss.wing or b.wing
         ns:Fire("BOSS_CHANGED")
     end
@@ -256,32 +274,88 @@ local function isTrue(v)
     return not ns.Secret(v) and v and true or false
 end
 
-local function checkUnit(unit)
+local function checkUnit(unit, via)
     if not UnitIsDead or not insideRun() then return end
+    if UnitExists then
+        local exists = UnitExists(unit)
+        if not ns.Secret(exists) and not exists then return end
+    end
     if not isTrue(UnitIsDead(unit)) then return end
     -- A player or a pet can have a rare's name.
     if UnitIsPlayer and isTrue(UnitIsPlayer(unit)) then return end
     if UnitPlayerControlled and isTrue(UnitPlayerControlled(unit)) then return end
     local guid = UnitGUID(unit)
     local npc = npcOf(guid)
-    if npc or ns.Secret(guid) then B:OnDeadCreature(npc, plainText((UnitName(unit)))) end
+    if npc or ns.Secret(guid) then B:OnDeadCreature(npc, plainText((UnitName(unit))), via or unit) end
 end
 ns:RegisterEvent("PLAYER_TARGET_CHANGED", function() checkUnit("target") end)
 ns:RegisterEvent("UPDATE_MOUSEOVER_UNIT", function() checkUnit("mouseover") end)
 
-local checking, again
+local PARTY, RAID = {}, {} -- the units for the group members' targets
+for i = 1, 4 do PARTY[i] = "party" .. i .. "target" end
+for i = 1, 40 do RAID[i] = "raid" .. i .. "target" end
+
+-- Every unit that could be the body of what just died.
+local function checkUnits()
+    if not insideRun() then return end
+    checkUnit("target")
+    checkUnit("mouseover")
+    checkUnit("focus")
+    checkUnit("softinteract")
+    for _, unit in ipairs(IsInRaid and IsInRaid() and RAID or PARTY) do checkUnit(unit, "group") end
+end
+
+local checking, again, looked
 local function checkLater()
     checking, again = true, nil
     C_Timer.After(B.DEATH_DELAY, function()
         checking = nil
-        checkUnit("target")
+        checkUnits()
         if again then checkLater() end -- something else died while this was waiting
     end)
 end
-ns:On("KILL", function()
-    if not insideRun() then return end
-    checkUnit("target")
+
+local unseen -- the run something died in since combat last ended: its values may have been hidden
+
+-- Something died: look now, and again in a moment.
+local function onDeath()
+    local run = insideRun()
+    if not run then return end
+    unseen = run
+    -- Many can die at once, and one death is often reported twice.
+    if looked ~= GetTime() then
+        looked = GetTime()
+        checkUnits()
+    end
     if checking then again = true else checkLater() end
+end
+
+ns:On("KILL", function(guid)
+    local npc = npcOf(guid)
+    if npc then B:OnDeadCreature(npc, nil, "died") end
+    if not guid then countHidden("died") end -- KILL(nil): hidden
+    onDeath()
+end)
+
+-- Also reports what someone else killed. It counts no kill (Kills.lua does that).
+ns:RegisterEvent("UNIT_DIED", function(_, guid)
+    local npc = npcOf(guid)
+    if npc then
+        B:OnDeadCreature(npc, nil, "died")
+    elseif plainText(guid) then
+        return -- a player or a pet
+    elseif ns.Secret(guid) then
+        countHidden("died")
+    end
+    onDeath()
+end)
+
+ns:RegisterEvent("PLAYER_REGEN_ENABLED", function()
+    local run = unseen
+    unseen = nil
+    if not run or run ~= insideRun() then return end
+    checkUnits()
+    C_Timer.After(B.DEATH_DELAY, checkUnits)
 end)
 
 -- The kill XP messages, without what follows the amount: that differs with rest and group.
@@ -304,7 +378,7 @@ ns:RegisterEvent("CHAT_MSG_COMBAT_XP_GAIN", function(_, text)
     if not xpPatterns then buildXPPatterns() end
     for _, pattern in ipairs(xpPatterns) do
         -- Some languages put the amount first, so any of the parts may be the name.
-        for _, part in ipairs({ text:match(pattern) }) do B:OnDeadCreature(nil, part) end
+        for _, part in ipairs({ text:match(pattern) }) do B:OnDeadCreature(nil, part, "xp") end
     end
 end)
 
@@ -316,12 +390,26 @@ end
 
 local function checkLoot()
     if not (GetNumLootItems and GetLootSourceInfo) or not insideRun() then return end
+    local unknown = false
     for slot = 1, ns.PlainNumber(GetNumLootItems()) or 0 do
         local sources = { GetLootSourceInfo(slot) } -- guid, quantity, guid, quantity, ...
+        if #sources == 0 then unknown = true end
         for i = 1, #sources, 2 do
-            local npc = npcOf(sources[i])
-            if npc and not isPickpocketed(sources[i]) then B:OnDeadCreature(npc) end
+            local guid = sources[i]
+            if ns.Secret(guid) then
+                unknown = true
+                countHidden("loot")
+            else
+                local npc = npcOf(guid)
+                if npc and not isPickpocketed(guid) then B:OnDeadCreature(npc, nil, "loot") end
+            end
         end
+    end
+    -- The body is then usually one of these. It still has to be dead, so no pickpocket counts.
+    if unknown then
+        checkUnit("softinteract", "loot")
+        checkUnit("mouseover", "loot")
+        checkUnit("target", "loot")
     end
 end
 ns:RegisterEvent("LOOT_READY", checkLoot)
@@ -365,7 +453,7 @@ local function checkLocks(run)
     for boss in pairs(dead) do
         local key = keyOf(boss)
         if not killOf(b, key) then
-            b.kills[key] = { on = run.played, name = boss.name, wing = boss.wing }
+            b.kills[key] = { on = run.played, name = boss.name, wing = boss.wing, via = "lock" }
             changed = true
         end
     end
@@ -392,6 +480,7 @@ local function look(entered)
 end
 
 ns:On("RUN_CHANGED", function(run)
+    if not run or run.leftAt then unseen = nil end
     if not isInstanceRun(run) then return end
     if not run.leftAt then return look() end
     -- Where only a kill can tell the wing, the next one may be another.
