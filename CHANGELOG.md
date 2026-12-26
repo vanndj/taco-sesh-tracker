@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.5 - 2026-12-26
 
 ### Changed
 - **Notable loot sits next to the loot count** at the bottom of the live window, instead of alone at the right edge. A battleground record stays on the right.
