@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.3 - 2026-12-25
 
 ### Fixed
 - **Gyth** in Blackrock Spire is ticked off together with Warchief Rend Blackhand, with the same time.
