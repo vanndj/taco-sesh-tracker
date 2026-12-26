@@ -11,7 +11,10 @@
 --   run.bosses = { map, wing, since = run.played when the instance was last reset,
 --                  left = true while outside, entered = run.played at the last return,
 --                  kills = { [key] = { at, on, name, wing, id, via } },
---                  hidden = { died, loot } }
+--                  hidden = { died, loot }, hold }
+--   hold: the wing kept while the player runs back after dying, when it has a kill; missing
+--   otherwise. Wings can share an entrance, so the way back may cross another wing. It goes once
+--   the player is in that wing again, something dies in another one, or the map names a wing.
 --   hidden: how many reports of a death and of a loot source had a hidden GUID (one death or body can
 --   be reported twice). Missing until it happens; only there to find out what the client hides.
 --   at: seconds into the run, nil for a boss that was dead before; on: run.played when recorded;
@@ -33,6 +36,15 @@ B.DEATH_DELAY = 0.5 -- a target can still be alive for a moment when its death i
 local function plainText(v)
     if ns.Secret(v) or type(v) ~= "string" or v == "" then return nil end
     return v
+end
+
+-- Whether the game says yes; a secret answer is no.
+local function isTrue(v)
+    return not ns.Secret(v) and v and true or false
+end
+
+local function isGhost()
+    return UnitIsGhost ~= nil and isTrue(UnitIsGhost("player"))
 end
 
 local function isInstanceRun(run)
@@ -62,6 +74,20 @@ end
 local function killOf(b, key)
     local kill = type(b.kills) == "table" and b.kills[key]
     return type(kill) == "table" and kill or nil
+end
+
+-- The wing something just died in. Another one than the held wing ends the hold.
+local function setWing(b, wing)
+    b.wing = wing
+    if b.hold ~= wing then b.hold = nil end
+end
+
+local function hasKillIn(b, wing)
+    for key in pairs(b.kills) do
+        local kill = killOf(b, key)
+        if kill and kill.wing == wing then return true end
+    end
+    return false
 end
 
 local function keyOf(boss)
@@ -105,7 +131,7 @@ end
 local function startOver(b, kill, played)
     local entered = tonumber(b.entered)
     if not entered or (tonumber(kill.on) or 0) >= entered then
-        b.kills, b.since = {}, played
+        b.kills, b.since, b.hold = {}, played, nil
         return
     end
     local kills, late = {}, math.max(0, entered - b.since)
@@ -116,7 +142,7 @@ local function startOver(b, kill, played)
             other.at = tonumber(other.at) and math.max(0, other.at - late)
         end
     end
-    b.kills, b.since = kills, entered
+    b.kills, b.since, b.hold = kills, entered, nil
 end
 
 -- Puts a kill on the record. Returns whether that changed anything.
@@ -163,7 +189,7 @@ local function splitRun(run, died)
         end
         if kill then kill.again, kill.againVia = nil, nil end
     end
-    from.wing, from.left, from.entered = leftWing or from.wing, nil, nil
+    from.wing, from.left, from.entered, from.hold = leftWing or from.wing, nil, nil, nil
     if unsure then from.unsure, b.unsure = true, true end
     return new
 end
@@ -184,6 +210,8 @@ function B:CarryOver(old, run)
     if not (isInstanceRun(run) and type(old.bosses) == "table") then return end
     local from, b = old.bosses, record(run)
     b.map, b.wing = b.map or from.map, b.wing or from.wing
+    -- Still on the way back: the new run may already have looked at where the player stands.
+    if from.hold ~= nil and from.hold == from.wing then b.wing, b.hold = from.wing, from.hold end
     for key in pairs(type(from.kills) == "table" and from.kills or {}) do
         local kill = killOf(from, key)
         if kill and not killOf(b, key) then
@@ -216,7 +244,10 @@ function B:OnEncounter(id, name)
     local changed
     if boss then
         changed = add(run, key, boss.name, boss.wing, id, "encounter")
-        if boss.wing and b.wing ~= boss.wing then b.wing, changed = boss.wing, true end
+        if boss.wing then
+            changed = changed or b.wing ~= boss.wing
+            setWing(b, boss.wing)
+        end
         -- What died in this fight. Without an ID of its own it never shows a reset: the encounter's does.
         for _, other in ipairs(dataOf(b).bosses) do
             if other.with and hasEncounter(boss, other.with)
@@ -257,7 +288,7 @@ function B:OnDeadCreature(npc, name, via)
     end
     run = tick()
     if run and add(run, keyOf(boss), boss.name, boss.wing, nil, via) then
-        b.wing = boss.wing or b.wing
+        if boss.wing then setWing(b, boss.wing) end
         ns:Fire("BOSS_CHANGED")
     end
 end
@@ -272,11 +303,6 @@ local function npcOf(guid)
     guid = plainText(guid)
     local kind, npc = (guid or ""):match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
     return (kind == "Creature" or kind == "Vehicle") and tonumber(npc) or nil
-end
-
--- Whether the game says yes; a secret answer is no.
-local function isTrue(v)
-    return not ns.Secret(v) and v and true or false
 end
 
 local function checkUnit(unit, via)
@@ -423,11 +449,11 @@ ns:RegisterEvent("LOOT_OPENED", checkLoot)
 ---------------------------------------------------------------------------
 -- The instance: which one, which wing, what was dead before, and resets
 ---------------------------------------------------------------------------
--- The wing the player stands in, as far as the game tells.
+-- The wing the player stands in, as far as the game tells, and whether the map says so.
 local function currentWing(data)
     local map = C_Map and C_Map.GetBestMapForUnit and ns.PlainNumber(C_Map.GetBestMapForUnit("player"))
     local wing = map and data.zones and data.zones[map]
-    if wing then return wing end
+    if wing then return wing, true end
     local area = GetSubZoneText and plainText(GetSubZoneText())
     return area and data.areas and data.areas[area]
 end
@@ -477,8 +503,11 @@ local function look(entered)
     local changed = false
     if map and map > 0 and map ~= b.map then b.map, changed = map, true end
     local data = dataOf(b)
-    local wing = data and currentWing(data)
-    if wing and wing ~= b.wing then b.wing, changed = wing, true end
+    local wing, byMap
+    if data then wing, byMap = currentWing(data) end
+    -- A wing with its own map has its own door too: the way back can't cross it.
+    if b.hold ~= nil and (b.hold ~= b.wing or wing == b.hold or byMap) then b.hold = nil end
+    if wing and not b.hold and wing ~= b.wing then b.wing, changed = wing, true end
     if checkLocks(run) then changed = true end
     if entered and RequestRaidInfo then RequestRaidInfo() end -- answers with UPDATE_INSTANCE_INFO
     if changed then ns:Fire("BOSS_CHANGED") end
@@ -488,13 +517,34 @@ ns:On("RUN_CHANGED", function(run)
     if not run or run.leftAt then unseen = nil end
     if not isInstanceRun(run) then return end
     if not run.leftAt then return look() end
-    -- Where only a kill can tell the wing, the next one may be another.
     local b = record(run)
-    -- A ghost runs back to the same instance.
-    if not (UnitIsGhost and isTrue(UnitIsGhost("player"))) then b.left = true end
-    local data = dataOf(b)
-    if data and not data.areas then b.wing = nil end
+    local ghost = isGhost()
+    if not ghost then b.left = true end
+    -- A ghost runs back to the same instance. The ghost flag can come after the zone change, so
+    -- still being dead counts too.
+    if ghost or (UnitIsDead and isTrue(UnitIsDead("player"))) then
+        b.hold = b.wing and hasKillIn(b, b.wing) and b.wing or nil
+    else
+        b.hold = nil
+        -- Where only a kill can tell the wing, the next one may be another.
+        local data = dataOf(b)
+        if data and not data.areas then b.wing = nil end
+    end
 end)
+
+-- A ghost outside keeps the list, and these can come after the zone change.
+local function lifeChanged(raised)
+    local run = ns.ready and ns.Session:ActiveRun()
+    if not isInstanceRun(run) or not run.leftAt then return end
+    -- Raised outside: a wing only a kill can tell is forgotten, as when leaving alive.
+    if raised and not IsInInstance() and type(run.bosses) == "table" then
+        local data = dataOf(run.bosses)
+        if data and not data.areas then run.bosses.wing, run.bosses.hold = nil, nil end
+    end
+    ns:Fire("BOSS_CHANGED")
+end
+ns:RegisterEvent("PLAYER_ALIVE", function() lifeChanged(false) end) -- releasing the spirit
+ns:RegisterEvent("PLAYER_UNGHOST", function() lifeChanged(true) end)
 
 ns:RegisterEvent("PLAYER_ENTERING_WORLD", function() look(true) end)
 for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "UPDATE_INSTANCE_INFO" }) do
@@ -519,7 +569,7 @@ ns:RegisterEvent("CHAT_MSG_SYSTEM", function(_, text)
     end
     local new = splitRun(run)
     local b = record(new)
-    b.kills = {}
+    b.kills, b.hold = {}, nil
     if new == run then b.since = run.played else ns:Fire("RUN_CHANGED", new) end
     ns:Fire("BOSS_CHANGED")
 end)
@@ -551,7 +601,8 @@ end
 -- There is one group without a heading, or one per wing while the wing isn't known. Rares and
 -- bosses that aren't in the data don't count; total is nil when there is no data at all.
 function B:List(run)
-    if not isInstanceRun(run) or run.leftAt or type(run.bosses) ~= "table" then return nil end
+    if not isInstanceRun(run) or type(run.bosses) ~= "table" then return nil end
+    if run.leftAt and not isGhost() then return nil end -- outside, and not running back
     local b = run.bosses
     local data = dataOf(b)
     local side = UnitFactionGroup and UnitFactionGroup("player")

@@ -1,7 +1,8 @@
 -- Zul'Farrak: 8 bosses and 3 rares without an encounter.
 local ANTUSUL, THEKA, UKORZ = 595, 596, 600
 local MAP = { ["Zul'Farrak"] = 209, ["Scarlet Monastery"] = 189, ["Dire Maul"] = 429, ["Stratholme"] = 329,
-    ["Ruins of Lordaeron"] = 2999, ["Mystery Hole"] = 9999, ["Sunken Temple"] = 109 }
+    ["Ruins of Lordaeron"] = 2999, ["Mystery Hole"] = 9999, ["Sunken Temple"] = 109,
+    ["Blackrock Spire"] = 229 }
 
 local function enter(name, kind)
     mock.inInstance, mock.instanceType, mock.instanceName, mock.mapID = true, kind or "party", name, MAP[name]
@@ -697,4 +698,190 @@ test("a second Rend kill after coming back splits the run with both in the new o
     ok(row(ns, "Gyth").killed and row(ns, "Warchief Rend Blackhand").killed)
     eq(row(ns, "Gyth").at, row(ns, "Warchief Rend Blackhand").at)
     ok(old.bosses.kills["n" .. GYTH] and old.bosses.kills["e" .. REND])
+end)
+
+---------------------------------------------------------------------------
+-- Dying and running back as a ghost
+local OMOKK, EMBERSEER = 267, 3062
+local UPPER, LOWER = "Hall of Binding", "Hordemar City"
+
+local function walk(subZone) mock.subZone = subZone; FireEvent("ZONE_CHANGED") end
+local function die() mock.ghost = true; leave() end
+local function back(subZone, name)
+    mock.subZone = subZone or ""
+    enter(name or "Blackrock Spire")
+    mock.ghost = false; FireEvent("PLAYER_UNGHOST")
+end
+-- Upper Blackrock Spire with one boss dead.
+local function spire()
+    local ns = inside("Blackrock Spire")
+    walk(UPPER); kill(EMBERSEER, "Pyroguard Emberseer")
+    return ns
+end
+local function wing(ns) return ns.Session:ActiveRun().bosses.wing end
+local function held(ns) return ns.Session:ActiveRun().bosses.hold end
+
+test("a ghost outside keeps the list", function()
+    local ns = spire()
+    local before = count(ns)
+    die(); Tick(1)
+    eq(count(ns), before); eq(ns.LiveWindow.bosses.killed, 1)
+end)
+
+test("a ghost flag that comes after the zone change brings the list back at once", function()
+    local ns = spire()
+    mock.dead.player = true; leave(); Tick(1)
+    eq(ns.LiveWindow.bosses, nil)
+    mock.dead.player, mock.ghost = false, true; FireEvent("PLAYER_ALIVE")
+    eq(ns.LiveWindow.bosses.killed, 1); eq(held(ns), "Upper Spire")
+end)
+
+test("a ghost flag set before the zone change keeps the list", function()
+    local ns = spire()
+    mock.ghost = true; FireEvent("PLAYER_ALIVE"); leave()
+    eq(list(ns).killed, 1)
+end)
+
+test("raised outside hides the list", function()
+    local ns = spire()
+    die(); Tick(1)
+    mock.ghost = false; FireEvent("PLAYER_UNGHOST")
+    eq(list(ns), nil); eq(ns.LiveWindow.bosses, nil)
+end)
+
+test("a hidden or missing ghost answer counts as alive", function()
+    local ns = spire()
+    die()
+    mock.ghost = mock.secret(); eq(list(ns), nil)
+    mock.ghost = nil; eq(list(ns), nil)
+end)
+
+test("walking out alive still hides the list", function()
+    local ns = spire()
+    leave(); eq(list(ns), nil); eq(held(ns), nil)
+end)
+
+test("a ghost running back through a Lower Spire subzone keeps Upper Spire", function()
+    local ns = spire()
+    local before = count(ns)
+    die(); back(LOWER); walk(LOWER)
+    eq(wing(ns), "Upper Spire"); eq(count(ns), before)
+end)
+
+test("reaching an Upper Spire subzone releases the wing, then walking switches it", function()
+    local ns = spire()
+    die(); back(LOWER); walk(UPPER)
+    eq(held(ns), nil); walk(LOWER); eq(wing(ns), "Lower Spire")
+end)
+
+test("a Lower Spire kill releases the wing", function()
+    local ns = spire()
+    die(); back(LOWER)
+    kill(OMOKK, "Highlord Omokk")
+    eq(wing(ns), "Lower Spire"); eq(held(ns), nil)
+    walk(UPPER); walk(LOWER); eq(wing(ns), "Lower Spire")
+end)
+
+test("a Lower Spire rare seen dead releases the wing", function()
+    local ns = spire()
+    die(); back(LOWER)
+    mock.guids.target, mock.dead.target = creature(9219), true; FireEvent("PLAYER_TARGET_CHANGED")
+    eq(wing(ns), "Lower Spire"); eq(held(ns), nil)
+end)
+
+test("with no kill in the wing it is detected as before", function()
+    local ns = inside("Blackrock Spire")
+    walk(UPPER); die(); back(LOWER)
+    eq(held(ns), nil); eq(wing(ns), "Lower Spire")
+end)
+
+test("the wing is still held after a reload or a relog on the way back", function()
+    for _, seconds in ipairs({ 0, 60 }) do
+        local ns = spire()
+        die(); ns = relog(seconds)
+        eq(list(ns).killed, 1); back(LOWER)
+        ns = relog(seconds); walk(LOWER)
+        eq(wing(ns), "Upper Spire"); eq(held(ns), "Upper Spire")
+        walk(UPPER); eq(held(ns), nil)
+    end
+end)
+
+test("a second death on the way back keeps working", function()
+    local ns = spire()
+    die(); back(LOWER); die(); eq(list(ns).killed, 1); back(LOWER)
+    eq(wing(ns), "Upper Spire"); walk(UPPER); eq(held(ns), nil)
+end)
+
+test("leaving alive and coming back detects the wing as before", function()
+    local ns = spire()
+    leave(); mock.subZone = LOWER; enter("Blackrock Spire")
+    eq(wing(ns), "Lower Spire")
+end)
+
+test("walking out alive during a hold drops it", function()
+    local ns = spire()
+    die(); back(LOWER); leave(); eq(held(ns), nil)
+    enter("Blackrock Spire"); eq(wing(ns), "Lower Spire")
+end)
+
+test("raised outside, the walk back keeps the wing where wings share an entrance", function()
+    local ns = spire()
+    die(); mock.ghost = false; FireEvent("PLAYER_UNGHOST")
+    back(LOWER)
+    eq(wing(ns), "Upper Spire")
+end)
+
+test("a broken held wing is harmless and old records work", function()
+    for _, bad in ipairs({ 5, true, {}, "Nowhere" }) do
+        local ns = spire()
+        ns.Session:ActiveRun().bosses.hold = bad
+        walk(LOWER)
+        eq(wing(ns), "Lower Spire"); eq(held(ns), nil)
+    end
+end)
+
+test("a ghost keeps the wing where only a kill tells it", function()
+    local ns = inside("Dire Maul")
+    kill(2792, "Pusillin")
+    die(); eq(wing(ns), "East"); eq(list(ns).total, 5)
+    back("", "Dire Maul"); eq(wing(ns), "East")
+end)
+
+test("raised outside, a wing only a kill tells is forgotten", function()
+    local ns = inside("Dire Maul")
+    kill(2792, "Pusillin")
+    die(); mock.ghost = false; FireEvent("PLAYER_UNGHOST")
+    eq(wing(ns), nil); eq(held(ns), nil)
+end)
+
+test("a wing the map names ends the hold", function()
+    local ns = inside("Scarlet Monastery")
+    kill(444, "Interrogator Vishas")
+    die(); eq(held(ns), "Graveyard")
+    mock.uiMap = 304; back("", "Scarlet Monastery")
+    eq(wing(ns), "Armory"); eq(held(ns), nil)
+end)
+
+test("a reset message during a hold leaves no hold", function()
+    local ns = spire()
+    die(); back(LOWER)
+    FireEvent("CHAT_MSG_SYSTEM", "Blackrock Spire has been reset.")
+    eq(held(ns), nil); eq(count(ns):match("^%d+"), "0")
+end)
+
+test("a split run takes no hold along and leaves none behind", function()
+    local ns = spire()
+    leave(); Tick(20); mock.subZone = UPPER; enter("Blackrock Spire")
+    die(); back(LOWER)
+    FireEvent("CHAT_MSG_SYSTEM", "Blackrock Spire has been reset.")
+    local runs = ns.Session:Current().runs
+    eq(#runs, 2); eq(runs[1].bosses.hold, nil); eq(held(ns), nil)
+end)
+
+test("a new session during a hold keeps it", function()
+    local ns = spire()
+    die(); back(LOWER)
+    ns.Session:NewSession()
+    eq(wing(ns), "Upper Spire"); eq(held(ns), "Upper Spire")
+    walk(UPPER); eq(held(ns), nil)
 end)

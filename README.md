@@ -44,6 +44,7 @@ Inside a dungeon or raid, the live window lists its bosses under the run's name:
 - The count next to the name (`4/8`) turns green when every boss is dead. Click the name to fold the list away and keep only the count.
 - To keep the list short, each wing shows only its live bosses as rows. Dead bosses fold into one **"✓ 3 killed"** line and live rares into one **"★ 7 rares"** line. Click either line to open it to the full rows (dead ones keep their kill times), and again to close it. The choice applies to every wing and is remembered.
 - Places with several wings (Scarlet Monastery, Stratholme, Blackrock Spire, Dire Maul) show only your wing as soon as the addon can tell which one it is. In Dire Maul that takes a boss kill.
+- If you die, the list stays while you run back as a ghost. Once your wing has a kill, it also stays on that wing until you are back in it or something dies in another.
 - Summoned and quest bosses appear once they die. The list starts over when the instance is reset, along with the run (see above).
 
 Rares, and the few bosses the game doesn't announce, are spotted when they die (where the game says what died), by their XP message, by a dead target, focus or mouseover, yours or a group member's target, or by looting them. Inside a dungeon or raid the game can hide this during a fight, so the addon looks again when combat ends. At max level there is no XP message, so if the game hides the death and nobody targets the body and you never point at it or loot it, it stays on the list as alive.
