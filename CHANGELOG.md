@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.0 - 2026-12-28
 
 ### Added
 - **Pause and stop for dungeon and raid runs**, on the run's line of the live window, like a manual run's. While paused, what you earn counts for the session but not the run, and bosses that die are still ticked off. A pause lasts until you resume, also through dying, a trip outside, a `/reload` or a short relog. `/taco run pause` and `/taco run resume` work too. Battleground runs can't be paused.
