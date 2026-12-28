@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Play, pause and stop for manual runs** on the live window. Play, left of the session time, starts a run at once, named after the zone you are in. The run's line has pause and stop.
+- **Pause a run**: its clock stops, and what you earn until you resume counts for the session but not the run. Also `/taco run pause` and `/taco run resume`.
+- **Rename a run** by clicking its name on the live window.
+
+### Changed
+- **Start manual run** left the right-click menu: use the play button, or `/taco run <name>`. **Stop run** is in the menu only during a dungeon, raid or battleground run.
+
 ## 0.24.5 - 2026-12-26
 
 ### Changed

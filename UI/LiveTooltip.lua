@@ -428,14 +428,18 @@ function T:Draw()
     y = y + 4
     height = rowHeight(self.footer, 13)
     put(self.footer, "Click for history, right-click for options", PAD, y, INNER, height)
-    -- The compact view hides the badge, so there is no name to click.
-    local foldable = ns.LiveWindow.bosses ~= nil and not ns.db.settings.live.compact
-    self.foldHint:SetShown(foldable)
-    if foldable then
+    -- A second line about the run. The compact view hides the badge, so there is no boss list to fold.
+    local run, second = ns.Session:ActiveRun(), nil
+    if run and run.kind == "manual" then
+        second = run.paused and "Run paused. Click its name to rename it" or "Click the run's name to rename it"
+    elseif ns.LiveWindow.bosses ~= nil and not ns.db.settings.live.compact then
+        second = ("Click the %s's name to %s its bosses"):format(run and run.kind == "raid" and "raid" or "dungeon",
+            ns.db.settings.live.bossesFolded and "show" or "hide")
+    end
+    self.foldHint:SetShown(second ~= nil)
+    if second then
         y = y + height
-        local run = ns.Session:ActiveRun()
-        put(self.foldHint, ("Click the %s's name to %s its bosses"):format(run and run.kind == "raid" and "raid" or "dungeon",
-            ns.db.settings.live.bossesFolded and "show" or "hide"), PAD, y, INNER, height)
+        put(self.foldHint, second, PAD, y, INNER, height)
     end
     self.height = y + height + 12
     self.frame:SetHeight(self.height)

@@ -27,17 +27,22 @@ LW.HERO_CHOICES = {
 local WIDTH, PAD, ROW = 220, 8, 14
 local ARROW_ROOM = 20 -- between the header and the clock, for the compact view's arrow
 local NOTABLE_GAP = 6 -- between the loot count and the notable loot
+local BUTTON_SIZE = 14 -- play, pause and stop (UI/RunButtons.lua)
+local PLAY_ROOM = BUTTON_SIZE + 3 -- play, left of the clock
+local RUN_ROOM = 2 * BUTTON_SIZE + 2 -- pause and stop, at the right end of the run's line
+local COMPACT_NAME = 6 -- letters of a paused run's name the compact line keeps before "Paused" goes
 -- The pad left and right of the rows, which a theme's art may widen (see ApplyArt).
 local SIDE = PAD
 
 -- Icons and color codes from the theme, read again when it changes.
-local PIN, GREEN, RED, GREY, YELLOW, AMBER, TEAL
+local PIN, GREEN, RED, GREY, YELLOW, AMBER, TEAL, PAUSE
 local function loadTheme()
     LW.ICONS = {}
     for _, key in ipairs({ "clock", "kills", "deaths", "loot", "rep" }) do LW.ICONS[key] = icon(Theme:String("chrome.icons." .. key) or "") end
     PIN = " |A:" .. (Theme:String("chrome.pinAtlas") or "") .. ":12:12|a"
     GREEN, RED, GREY = Theme:Code("semantic.positive"), Theme:Code("semantic.negative"), Theme:Code("text.liveMuted")
     YELLOW, AMBER, TEAL = Theme:Code("semantic.partial"), Theme:Code("semantic.capLive"), Theme:Code("semantic.maxed")
+    PAUSE = Theme:Code("controls.pauseIcon")
 end
 loadTheme()
 
@@ -329,6 +334,7 @@ local function setTime(s, L)
     local art = Theme:ArtSpec("frame.liveArt")
     local plate = art and type(art.title) == "table" and Theme.POINTS[art.title.point]
     local room = WIDTH - 2 * PAD - ARROW_ROOM - (plate and 0 or L.header:GetStringWidth() or 0)
+    if not ns.Session:ActiveRun() then room = room - PLAY_ROOM end
     if away and (L.time:GetStringWidth() or 0) > room then L.time:SetText(clock) end
 end
 
@@ -456,13 +462,27 @@ end
 function LW:SetBadge(run, list)
     local L = self.lines
     local folded = settings().bossesFolded
-    L.runTime:SetText(Format.Duration(run.played))
+    local manual = run.kind == "manual"
+    L.runTime:SetText(manual and run.paused and (PAUSE .. "Paused " .. Format.Duration(run.played) .. "|r")
+        or Format.Duration(run.played))
+    L.runTime:ClearAllPoints()
+    L.runTime:SetPoint("RIGHT", manual and -(3 + RUN_ROOM) or -3, 0) -- its buttons go right of it
     L.run:ClearAllPoints()
     L.run:SetPoint("LEFT", list and 14 or 3, 0)
     self.foldOpen:SetShown(list ~= nil and not folded)
     self.foldClosed:SetShown(list ~= nil and folded == true)
     local result = not list and Format.Result(run, GREY) or ""
     L.runCount:SetShown(list ~= nil or result ~= "")
+    if manual then
+        -- The name gives way to the time and the buttons.
+        local name = run.paused and (GREY .. run.name .. "|r") or run.name
+        local used = 3 + 4 + (L.runTime:GetStringWidth() or 0) + 3 + RUN_ROOM
+        local width = ns.Widgets.Fit(L.run, Format.RunIcon(run.kind) .. name, math.max(20, WIDTH - 2 * PAD + 4 - used))
+        self.nameButton:ClearAllPoints()
+        self.nameButton:SetPoint("LEFT", self.badge, "LEFT", 0, 0)
+        self.nameButton:SetSize(width + 3, 16)
+        return
+    end
     if not list then
         L.runCount:SetText(result)
         L.run:SetWidth(0)
@@ -512,6 +532,7 @@ function LW:LayoutCompact(hasRun)
     local look = self:ApplyArt()
     local y = -look.top
     placeHeader(L, self.frame, look, y); placeRight(L.time, y)
+    self:PlacePlayButton(not hasRun)
     y = y - ROW - look.gap
     self.badge:Hide()
     ns.BossList:Draw(self.frame, nil, y, SIDE, WIDTH - 2 * PAD)
@@ -528,8 +549,13 @@ function LW:LayoutCompact(hasRun)
 
     local rate = self:CompactRate(self.session)
     local left, right = L.compactLeft, L.compactRight
-    place(left, y); placeRight(right, y)
+    local manual = hasRun and self.run.kind == "manual"
+    local room = manual and RUN_ROOM + 2 or 0 -- the run's buttons, right of the rate
+    place(left, y)
+    right:ClearAllPoints()
+    right:SetPoint("TOPRIGHT", -SIDE - room, y)
     right:Show(); left:Show()
+    self:PlaceRunButtons(manual and self.run or nil, y)
     if hasRun then
         local run, list = self.run, self.bosses
         right:SetText(rate)
@@ -541,16 +567,36 @@ function LW:LayoutCompact(hasRun)
             local result = Format.Result(run, GREY)
             if result ~= "" then count = " " .. result end
         end
-        local tail = count .. "  " .. Format.Duration(run.played)
-        local name = run.name
-        left:SetWidth(0)
-        left:SetText(name .. tail)
-        -- The name gives way: cut it until the line fits, ending with "...".
-        while (left:GetStringWidth() or 0) > WIDTH - 2 * PAD - 6 - (right:GetStringWidth() or 0) and #name > 1 do
-            name = name:gsub("[\128-\191]*[^\128-\191]$", "")
-            left:SetText(name .. "..." .. tail)
+        local paused = manual and run.paused
+        local time = Format.Duration(run.played)
+        local tail = count .. "  " .. (paused and (PAUSE .. "Paused " .. time .. "|r") or time)
+        local color, close = paused and GREY or "", paused and "|r" or ""
+        local max = WIDTH - 2 * PAD - 6 - (right:GetStringWidth() or 0) - room
+        -- The name gives way: cut it until the line fits, ending with "...". Returns what is left of it.
+        local function fit(keep)
+            local name, dots = run.name, ""
+            left:SetWidth(0)
+            left:SetText(color .. name .. close .. tail)
+            while (left:GetStringWidth() or 0) > max and #name > keep do
+                name, dots = name:gsub("[\128-\191]*[^\128-\191]$", ""), "..."
+                left:SetText(color .. name .. dots .. close .. tail)
+            end
+            return color .. name .. dots .. close
         end
-        left:SetWidth(math.max(20, WIDTH - 2 * PAD - 6 - (right:GetStringWidth() or 0)))
+        local name = fit(paused and COMPACT_NAME or 1)
+        if paused and (left:GetStringWidth() or 0) > max then -- the amber time alone says it too
+            tail = count .. "  " .. PAUSE .. time .. "|r"
+            name = fit(1)
+        end
+        if manual then
+            local full = left:GetText()
+            left:SetText(name)
+            self.nameButton:ClearAllPoints()
+            self.nameButton:SetPoint("LEFT", left, "LEFT", 0, 0)
+            self.nameButton:SetSize(math.min(max, left:GetStringWidth() or 0) + 3, ROW)
+            left:SetText(full)
+        end
+        left:SetWidth(math.max(20, max))
     else
         left:SetWidth(0)
         left:SetText(rate)
@@ -560,6 +606,33 @@ function LW:LayoutCompact(hasRun)
     self.frame:SetHeight(PAD - 2 - y + look.bottom)
 end
 
+-- Play, left of the clock while no run is active. The compact view's arrow makes way for it.
+function LW:PlacePlayButton(on)
+    local play, arrow, time = self.playButton, self.compactButton, self.lines.time
+    play:SetShown(on)
+    play:ClearAllPoints()
+    play:SetPoint("RIGHT", time, "LEFT", -3, 0)
+    arrow:ClearAllPoints()
+    arrow:SetPoint("RIGHT", on and play or time, "LEFT", on and -1 or -3, 0)
+end
+
+-- Pause (or resume) and stop of the manual run `run`, at the right end of the badge, or of the compact
+-- view's line at `y`; and the button over its name, which renames it. Nothing without a run.
+function LW:PlaceRunButtons(run, y)
+    local pause, stop = self.pauseButton, self.stopButton
+    for _, b in ipairs({ pause, stop, self.nameButton }) do b:SetShown(run ~= nil) end
+    if not run then return end
+    stop:ClearAllPoints()
+    if y then
+        stop:SetPoint("TOPRIGHT", -SIDE + 2, y + 1)
+    else
+        stop:SetPoint("RIGHT", self.badge, "RIGHT", -1, 0)
+    end
+    pause:ClearAllPoints()
+    pause:SetPoint("RIGHT", stop, "LEFT", 0, 0)
+    ns.RunButtons.SetPaused(pause, run.paused == true)
+end
+
 function LW:Layout(hasRun, pieces, isPair)
     if settings().compact then return self:LayoutCompact(hasRun) end
     local L = self.lines
@@ -567,8 +640,10 @@ function LW:Layout(hasRun, pieces, isPair)
     local look = self:ApplyArt()
     local y = -look.top
     placeHeader(L, self.frame, look, y); placeRight(L.time, y)
+    self:PlacePlayButton(not hasRun)
     y = y - ROW - look.gap
     self.badge:SetShown(hasRun)
+    self:PlaceRunButtons(hasRun and self.run.kind == "manual" and self.run or nil)
     if hasRun then
         span(self.badge, y - 1, 2)
         y = y - 19
@@ -734,10 +809,10 @@ function LW:MenuItems()
             checked = function() return selected() == c.key end,
             func = function() LW:SetHero(c.key) end }
     end
-    if ns.Session:ActiveRun() then
+    -- A manual run has its own buttons on the window.
+    local run = ns.Session:ActiveRun()
+    if run and run.kind ~= "manual" then
         items[#items + 1] = { text = "Stop run", func = function() ns.slash.run("stop") end }
-    else
-        items[#items + 1] = { text = "Start manual run", func = function() LW:OpenNameBox() end }
     end
     items[#items + 1] = { text = "New session", func = function() ns.slash.new() end }
     items[#items + 1] = { text = "Big number", choices = choices }
@@ -817,8 +892,8 @@ function LW:OpenMenu(owner)
 end
 
 ---------------------------------------------------------------------------
--- Name box for a manual run: a small window under the live window (above it near the screen's
--- bottom), drawn like it.
+-- Rename box for a manual run: a small window under the live window (above it near the screen's
+-- bottom), drawn like it. `box.run` is the run being named.
 ---------------------------------------------------------------------------
 local NAME_LETTERS = 32 -- about what the run badge has room for
 local FIELD, BUTTON, GAP = 20, 22, 6
@@ -839,7 +914,7 @@ local function setEditFont(edit)
     edit:SetJustifyH("LEFT") -- a font object brings its own alignment
 end
 
--- Start is greyed until there is a name.
+-- Save is greyed until there is a name.
 local function setStart(box)
     local ready = typedName(box) ~= ""
     box.start:SetEnabled(ready)
@@ -847,22 +922,24 @@ local function setStart(box)
     box.start:SetAlpha((ready or art) and 1 or Theme:Get("controls.disabledAlpha"))
 end
 
-local function startRun(name)
-    if name == "" then return end
+-- Renames the box's run, unless it has ended meanwhile.
+local function saveName(name)
+    local box = LW.nameBox
+    if name == "" or not box:IsShown() then return end
+    local run = box.run
     LW:CloseNameBox()
-    ns.StartManualRun(name)
-    LW:Refresh()
+    if run and run == ns.Session:ActiveRun() then ns.Session:RenameRun(run, name) end
 end
 
-local function startNamed()
-    startRun(typedName(LW.nameBox))
+local function saveTyped()
+    saveName(typedName(LW.nameBox))
 end
 
--- The last manual run names of this character, newest first, each once.
-local function recentNames()
+-- The last manual run names of this character other than `current`, newest first, each once.
+local function recentNames(current)
     local sessions = { ns.Session:Current() }
     for _, s in ipairs(ns.char.sessions) do sessions[#sessions + 1] = s end
-    local names, seen = {}, {}
+    local names, seen = {}, { [current] = true }
     for _, s in ipairs(sessions) do
         local runs = type(s) == "table" and type(s.runs) == "table" and s.runs or {}
         for i = #runs, 1, -1 do
@@ -947,16 +1024,16 @@ function LW.LayoutBoxTop(box, between)
 end
 
 function LW:CreateNameBox()
-    local box = LW.NewBox("TacoSeshRunName", self.frame, "Name your run")
+    local box = LW.NewBox("TacoSeshRunName", self.frame, "Name this run")
     local edit = box.edit
     edit:SetMaxLetters(NAME_LETTERS)
     edit:SetScript("OnTextChanged", function() setStart(box) end)
-    edit:SetScript("OnEnterPressed", startNamed)
+    edit:SetScript("OnEnterPressed", saveTyped)
     edit:SetScript("OnEscapePressed", function() LW:CloseNameBox() end)
 
-    box.start = ns.Widgets.Button(box, 80, BUTTON, "Start", "controls.shareFill", "controls.shareBorder")
+    box.start = ns.Widgets.Button(box, 80, BUTTON, "Save", "controls.shareFill", "controls.shareBorder")
     box.cancel = ns.Widgets.Button(box, 80, BUTTON, "Cancel", "controls.dropdownFill", "controls.dropdownBorder")
-    box.start:SetScript("OnClick", startNamed)
+    box.start:SetScript("OnClick", saveTyped)
     box.cancel:SetScript("OnClick", function() LW:CloseNameBox() end)
 
     box.recentLabel = Theme:FontString(box, "OVERLAY", "liveMuted")
@@ -965,7 +1042,7 @@ function LW:CreateNameBox()
     box.recent = {}
     for i = 1, RECENTS do
         local b = ns.Widgets.Button(box, 80, RECENT, "", "card.fill", "card.border")
-        b:SetScript("OnClick", function(self) startRun(self.name) end)
+        b:SetScript("OnClick", function(self) saveName(self.name) end)
         box.recent[i] = b
     end
 
@@ -1032,17 +1109,24 @@ function LW:PlaceNameBox()
     end
 end
 
--- Opens the box, or goes back to the one that is open with what was typed.
+-- Opens the box on the active manual run, its name selected, or goes back to the one that is open
+-- with what was typed.
 function LW:OpenNameBox()
+    local run = ns.Session:ActiveRun()
+    if not run or run.kind ~= "manual" then return end
     local box = self.nameBox or self:CreateNameBox()
-    if not box:IsShown() then
-        box.edit:SetText("")
-        box.names = recentNames()
-        self:LayoutNameBox()
-        box:Show()
-        ns.LiveTooltip:Hide()
-    end
+    if box:IsShown() and box.run == run then return box.edit:SetFocus() end
+    box.run = run
+    -- A name from the command can be longer than the box takes: it isn't cut.
+    local _, letters = run.name:gsub("[^\128-\191]", "")
+    box.edit:SetMaxLetters(math.max(NAME_LETTERS, letters))
+    box.edit:SetText(run.name)
+    box.names = recentNames(run.name)
+    self:LayoutNameBox()
+    box:Show()
+    ns.LiveTooltip:Hide()
     box.edit:SetFocus()
+    box.edit:HighlightText()
 end
 
 function LW:CloseNameBox()
@@ -1349,6 +1433,8 @@ function LW:Create()
     self.compactButton = button
     self:UpdateCompactButton()
 
+    ns.RunButtons.Create(self)
+
     f:SetScript("OnMouseDown", function(self)
         self.downX, self.downY = GetCursorPosition()
     end)
@@ -1427,10 +1513,14 @@ ns:On("BOSS_CHANGED", function()
     if LW.frame and LW.frame:IsShown() then LW:Refresh() end
 end)
 
--- A run that starts by itself, like on entering a dungeon: a name entered now would end it.
-ns:On("RUN_CHANGED", function(run)
-    if run then LW:CloseNameBox() end
-end)
+-- The rename box goes with its run; the window follows a run at once.
+local function runChanged()
+    local box = LW.nameBox
+    if box and box:IsShown() and box.run ~= ns.Session:ActiveRun() then LW:CloseNameBox() end
+    if LW.frame and LW.frame:IsShown() then LW:Refresh() end
+end
+ns:On("RUN_CHANGED", runChanged)
+ns:On("SESSION_CHANGED", runChanged)
 
 ns:On("THEME_CHANGED", function()
     loadTheme()

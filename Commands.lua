@@ -107,6 +107,8 @@ local HELP = {
     "/taco live - show or hide the live window",
     "/taco run <name> - start a manual run",
     "/taco run stop - stop the active run",
+    "/taco run pause - pause a manual run: what you earn counts for the session only",
+    "/taco run resume - go on with a paused run",
     "/taco new - end the current session and start a new one",
     "/taco minimap - show or hide the minimap button",
     "/taco settings - open the settings page",
@@ -131,9 +133,26 @@ ns.slash.options = ns.slash.settings -- released in 0.19.0, kept unlisted
 ns.slash.export = function() ns.ExportBox:Open() end
 ns.slash.bug = function() ns.ReportBox:Open() end
 
+local function pauseRun(pause)
+    local run = ns.Session:ActiveRun()
+    if not run then
+        ns.Print("No run is active.")
+    elseif run.kind ~= "manual" then
+        ns.Print("Only a manual run can be paused.")
+    elseif pause then
+        if not ns.Session:PauseRun() then return ns.Print("The run is already paused.") end
+        ns.Print("Run paused: " .. run.name .. " (" .. ns.Format.Duration(run.played) .. ").")
+    else
+        if not ns.Session:ResumeRun() then return ns.Print("The run isn't paused.") end
+        ns.Print("Run resumed: " .. run.name .. ".")
+    end
+end
+
 ns.slash.run = function(rest)
     if rest == "" then
-        ns.Print("Usage: /taco run <name>  or  /taco run stop")
+        ns.Print("Usage: /taco run <name>, or /taco run stop, pause or resume")
+    elseif rest:lower() == "pause" or rest:lower() == "resume" then
+        pauseRun(rest:lower() == "pause")
     elseif rest:lower() == "stop" then
         if ns.Session:ActiveRun() then
             local run = ns.Session:ActiveRun()
@@ -147,7 +166,7 @@ ns.slash.run = function(rest)
     end
 end
 
--- Also behind the live window's name box, where "stop" is a name like any other.
+-- Also behind the live window's play button, which names the run after the zone.
 function ns.StartManualRun(name)
     ns.Session:StartRun(name, "manual")
     ns.Print("Run started: " .. name .. ".")

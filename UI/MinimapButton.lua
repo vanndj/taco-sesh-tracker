@@ -23,7 +23,9 @@ function MB:TooltipLines()
     if net ~= earned then lines[#lines + 1] = "Net gold: " .. Format.Money(net) end
     lines[#lines + 1] = "Kills: " .. Format.Number(s.stats.kills)
     local run = ns.Session:ActiveRun()
-    if run then lines[#lines + 1] = "Run: " .. run.name .. " (" .. Format.Duration(run.played) .. ")" end
+    if run then
+        lines[#lines + 1] = "Run: " .. run.name .. " (" .. Format.Duration(run.played) .. (run.paused and ", paused" or "") .. ")"
+    end
     return lines
 end
 

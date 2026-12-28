@@ -177,17 +177,25 @@ test("the EasyMenu fallback lists Reset size", function()
 end)
 
 -- New session
-test("the menu lists New session right after the run item, with and without a run", function()
+test("the menu starts with New session; only an automatic run has a Stop run item above it", function()
     local ns = boot()
     local function labels()
         local items = ns.LiveWindow:MenuItems()
         return items[1].text, items[2].text
     end
-    local run, new = labels()
-    eq(run, "Start manual run"); eq(new, "New session")
+    eq(labels(), "New session")
     ns.Session:StartRun("Mageroyal farm", "manual")
-    run, new = labels()
-    eq(run, "Stop run"); eq(new, "New session")
+    eq(labels(), "New session")
+    for _, it in ipairs(ns.LiveWindow:MenuItems()) do
+        ok(it.text ~= "Stop run" and it.text ~= "Start manual run", it.text)
+    end
+    for _, kind in ipairs({ "dungeon", "raid", "battleground" }) do
+        ns.Session:StartRun("Somewhere", kind)
+        local first, second = labels()
+        eq(first, "Stop run", kind); eq(second, "New session")
+    end
+    ns.LiveWindow:MenuItems()[1].func()
+    eq(ns.Session:ActiveRun(), nil)
 end)
 
 test("New session in the menu closes the session into history and starts another", function()
@@ -195,7 +203,7 @@ test("New session in the menu closes the session into history and starts another
     local old = ns.Session:Current()
     local started = old.start
     mock.clock = mock.clock + 60
-    ns.LiveWindow:MenuItems()[2].func()
+    ns.LiveWindow:MenuItems()[1].func()
     local now = ns.Session:Current()
     ok(now ~= old, "a new session")
     ok(now.start > started, "started later")
@@ -390,95 +398,40 @@ test("a hidden minimap button isn't offered as the way back", function()
     ok(not mock.printed[1]:find("minimap", 1, true))
 end)
 
--- Naming a manual run
+-- The rename box of a manual run (opening it and what it saves: test_run_controls.lua)
 
-local function menuItem(ns, text)
-    for _, item in ipairs(ns.LiveWindow:MenuItems()) do if item.text == text then return item end end
+-- Starts a run and clicks its name.
+local function nameRun(ns, name)
+    ns.Session:StartRun(name or "Farm", "manual")
+    ns.LiveWindow:Refresh()
+    ns.LiveWindow.nameButton:Click("LeftButton")
+    return ns.LiveWindow.nameBox
 end
 
 local function openBox(setup)
     local ns = boot(setup)
-    menuItem(ns, "Start manual run").func()
-    return ns, ns.LiveWindow.nameBox
+    return ns, nameRun(ns)
 end
-
-local function pressEnter(box) box.edit:GetScript("OnEnterPressed")(box.edit) end
 
 local function closed(box)
     eq(box:IsShown(), false, "box shown")
     eq(box.edit:HasFocus(), false, "keyboard focus")
 end
 
-test("Start manual run opens a focused name box that doesn't grab focus by itself", function()
+test("the box doesn't grab focus by itself and takes 32 letters", function()
     local ns, box = openBox()
     eq(box:IsShown(), true); eq(box.edit:HasFocus(), true)
     eq(box.edit._autoFocus, false); eq(box.edit._maxLetters, 32)
-    eq(#mock.printed, 0); eq(ns.Session:ActiveRun(), nil)
-end)
-
-test("Enter starts the run with the trimmed name and closes the box", function()
-    local ns, box = openBox()
-    box.edit:SetText("  Mageroyal farm  ")
-    pressEnter(box)
-    eq(ns.Session:ActiveRun().name, "Mageroyal farm"); eq(ns.Session:ActiveRun().kind, "manual")
-    ok(mock.printed[1]:find("Run started: Mageroyal farm.", 1, true))
-    closed(box)
-end)
-
-test("the Start button starts the run", function()
-    local ns, box = openBox()
-    box.edit:SetText("Herbs")
-    box.start:Click()
-    eq(ns.Session:ActiveRun().name, "Herbs"); closed(box)
-end)
-
-test("Escape and Cancel close the box without a run", function()
-    local ns, box = openBox()
-    box.edit:SetText("Herbs")
-    box.edit:GetScript("OnEscapePressed")(box.edit)
-    closed(box); eq(ns.Session:ActiveRun(), nil)
-    menuItem(ns, "Start manual run").func()
-    eq(box.edit:GetText(), "", "a new box is empty")
-    box.cancel:Click()
-    closed(box); eq(ns.Session:ActiveRun(), nil)
-end)
-
-test("an empty name or only spaces starts nothing", function()
-    local ns, box = openBox()
-    for _, text in ipairs({ "", "    " }) do
-        box.edit:SetText(text)
-        eq(box.start:IsEnabled(), false)
-        pressEnter(box)
-        box.start:Click()
-        eq(ns.Session:ActiveRun(), nil); eq(box:IsShown(), true)
-    end
-    box.edit:SetText("x")
-    eq(box.start:IsEnabled(), true)
-end)
-
-test("a run named stop is started, not a stop command", function()
-    local ns, box = openBox()
-    box.edit:SetText("stop")
-    pressEnter(box)
-    eq(ns.Session:ActiveRun().name, "stop")
+    eq(#mock.printed, 0)
 end)
 
 test("opening the box twice keeps one box and what was typed", function()
     local ns, box = openBox()
     box.edit:SetText("Herbs")
     local made = mock.created
-    menuItem(ns, "Start manual run").func()
+    ns.LiveWindow:OpenNameBox()
     eq(ns.LiveWindow.nameBox, box); eq(mock.created, made)
     eq(box.edit:GetText(), "Herbs"); eq(box.edit:HasFocus(), true)
-end)
-
-test("a run that started by itself is closed by Start, as /taco run does", function()
-    local ns, box = openBox()
-    ns.Session:StartRun("The Deadmines", "dungeon")
-    box.edit:SetText("Herbs")
-    pressEnter(box)
-    local runs = ns.Session:Current().runs
-    eq(#runs, 2); ok(runs[1].stop); eq(ns.Session:ActiveRun().name, "Herbs")
 end)
 
 test("hiding the live window closes the box and frees the keyboard", function()
@@ -492,7 +445,7 @@ test("the box sits under the window, or above it when there is no room below", f
     eq(box._points[1][1], "TOPLEFT"); eq(box._points[1][3], "BOTTOMLEFT")
     box.cancel:Click()
     ns.LiveWindow.frame._bottom = 10
-    menuItem(ns, "Start manual run").func()
+    ns.LiveWindow:OpenNameBox()
     eq(box._points[1][1], "BOTTOMLEFT"); eq(box._points[1][3], "TOPLEFT")
 end)
 
@@ -525,12 +478,11 @@ local function manualRuns(ns, ...)
     end
 end
 
-test("the box lists the last three manual run names, newest first, each once", function()
+test("the box lists the last three other manual run names, newest first, each once", function()
     local ns = boot()
     manualRuns(ns, "Ore", "Herbs", "Fish", "Skins", "Herbs")
     ns.Session:StartRun("The Deadmines", "dungeon"); ns.Session:StopRun()
-    menuItem(ns, "Start manual run").func()
-    local box = ns.LiveWindow.nameBox
+    local box = nameRun(ns, "Farm")
     eq(shownRecent(box), "Herbs,Skins,Fish"); eq(box.recentLabel:IsShown(), true)
 end)
 
@@ -539,28 +491,18 @@ test("recent names come from earlier sessions too", function()
     manualRuns(ns, "Ore")
     ns.Session:NewSession()
     manualRuns(ns, "Herbs")
-    menuItem(ns, "Start manual run").func()
-    eq(shownRecent(ns.LiveWindow.nameBox), "Herbs,Ore")
+    eq(shownRecent(nameRun(ns)), "Herbs,Ore")
 end)
 
-test("with no manual runs the box has no recent list and is shorter", function()
+test("with no other manual runs the box has no recent list and is shorter", function()
     local ns, box = openBox()
     eq(shownRecent(box), ""); eq(box.recentLabel:IsShown(), false)
     local short = box._height
     box.cancel:Click()
-    manualRuns(ns, "Ore")
-    menuItem(ns, "Start manual run").func()
+    ns.Session:StopRun()
+    box = nameRun(ns, "Ore")
     ok(box._height > short)
-    eq(shownRecent(box), "Ore")
-end)
-
-test("clicking a recent name starts that run and closes the box", function()
-    local ns = boot()
-    manualRuns(ns, "Ore", "stop")
-    menuItem(ns, "Start manual run").func()
-    local box = ns.LiveWindow.nameBox
-    box.recent[1]:Click()
-    eq(ns.Session:ActiveRun().name, "stop"); closed(box)
+    eq(shownRecent(box), "Farm")
 end)
 
 test("the edit box has a font before it gets text, and follows the theme's", function()
@@ -568,8 +510,7 @@ test("the edit box has a font before it gets text, and follows the theme's", fun
     local ns = boot()
     local object = { GetFont = function() return "game.ttf", 10, "" end }
     GameFontHighlightSmall = object
-    menuItem(ns, "Start manual run").func()
-    local edit = ns.LiveWindow.nameBox.edit
+    local edit = nameRun(ns).edit
     eq(edit._fontObject, object); eq(edit:GetFont(), "game.ttf"); eq(edit:GetJustifyH(), "LEFT")
     ns.Theme:SetTheme("classic")
     eq(edit:GetFont(), ns.Theme:FontFile("live") or "game.ttf")
@@ -578,9 +519,11 @@ test("the edit box has a font before it gets text, and follows the theme's", fun
     GameFontHighlightSmall = nil
 end)
 
-test("Start is greyed until there is a name", function()
+test("Save is greyed until there is a name", function()
     local ns, box = openBox()
     local dim = ns.Theme:Get("controls.disabledAlpha")
+    eq(box.start:GetAlpha(), 1)
+    box.edit:SetText("")
     eq(box.start:GetAlpha(), dim)
     box.edit:SetText("Ore")
     eq(box.start:GetAlpha(), 1)
@@ -593,7 +536,7 @@ test("where the art places the title, the field takes the title's row", function
     local art = { parts = { { color = { 0, 0, 0, 1 } } }, title = { point = "TOP", y = 8 } }
     TacoSeshThemes.default.frame.liveArt = art
     ns.Theme:ApplyTheme()
-    menuItem(ns, "Start manual run").func()
+    ns.LiveWindow:OpenNameBox()
     TacoSeshThemes.default.frame.liveArt = false
     eq(box.header._points[1][1], "TOP")
     eq(-box.edit._points[1][3], plainTop - 14)
@@ -604,11 +547,4 @@ test("the box moves above the window once the window is near the bottom", functi
     ns.LiveWindow.frame._bottom = 10
     ns.LiveWindow:Refresh()
     eq(box._points[1][3], "TOPLEFT")
-end)
-
-test("a run that starts by itself closes the box, and keeps running", function()
-    local ns, box = openBox()
-    box.edit:SetText("herbs")
-    local run = ns.Session:StartRun("Deadmines", "dungeon")
-    closed(box); eq(ns.Session:ActiveRun(), run); eq(run.stop, nil)
 end)

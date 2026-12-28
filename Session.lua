@@ -35,6 +35,8 @@ local function repairRun(run)
     run.leftAt, run.playedAtLeave = tonumber(run.leftAt), tonumber(run.playedAtLeave)
     run.blowsBefore = tonumber(run.blowsBefore)
     if type(run.name) ~= "string" then run.name = "Run" end
+    -- Only a manual run can be paused (see S:PauseRun).
+    run.paused = (run.kind == "manual" and run.paused == true) or nil
     run.stats = Stats.Repair(run.stats)
     if run.statsAtLeave ~= nil then run.statsAtLeave = Stats.Repair(run.statsAtLeave) end
     run.outside = type(run.outside) == "table" and { at = tonumber(run.outside.at), zones = Zones.Repair(run.outside.zones) or {} } or nil
@@ -61,6 +63,9 @@ local function repairRuns(s)
     for i, k in ipairs(keys) do
         kept[i] = repairRun(runs[k])
         if k == s.activeRun then active = i end
+    end
+    for i, run in ipairs(kept) do
+        if i ~= active then run.paused = nil end
     end
     s.runs, s.activeRun = kept, active
 end
@@ -180,7 +185,7 @@ function S:Look(now)
     local elapsed = clamp(now - (self.lastTick or now))
     self.lastTick = now
     addTime(s, elapsed, self.away)
-    if run then addTime(run, elapsed, self.away) end
+    if run and not run.paused then addTime(run, elapsed, self.away) end
     if elapsed > 0 then
         local zone = self:ZoneRecord()
         Zones.Add(zone, "played", elapsed)
@@ -422,7 +427,7 @@ function S:CloseRunOf(session, stopTime)
         run.stop = stopTime
     end
     run.stop = math.max(run.start or 0, run.stop or 0)
-    run.visit = nil
+    run.visit, run.paused = nil, nil
     if run.leftAt then S:LeftMatch(run) elseif unfinished(run) then run.result = "split" end
     clearLeft(run)
 end
@@ -459,6 +464,31 @@ function S:StopRun(stopTime)
     self:CloseRunOf(s, stopTime or ns.Now())
     if open then open.openMatch = true end
     ns:Fire("RUN_CHANGED", nil)
+end
+
+-- A paused manual run keeps its place, but nothing counts for it until it is resumed: `run.paused`.
+-- The session and the zone go on as ever. The tick first, so the time up to now lands on the right side.
+local function setPaused(self, on)
+    self:Tick()
+    local run = self:ActiveRun()
+    if not run or run.kind ~= "manual" or (run.paused == true) == on then return nil end
+    run.paused = on or nil
+    ns:Fire("RUN_CHANGED", run)
+    return run
+end
+
+-- Both return the run, or nil when there was nothing to do.
+function S:PauseRun()
+    return setPaused(self, true)
+end
+
+function S:ResumeRun()
+    return setPaused(self, false)
+end
+
+function S:RenameRun(run, name)
+    run.name = name
+    ns:Fire("RUN_CHANGED", run)
 end
 
 -- The battleground run that was stopped by hand while the player is still in its match (openMatch),
@@ -773,7 +803,7 @@ function S:Sets()
     if not ns.ready or not s then return {} end
     local run = self:ActiveRun()
     local zone = self:ZoneRecord()
-    if not run then return { s.stats, zone = zone } end
+    if not run or run.paused then return { s.stats, zone = zone } end
     return { s.stats, run.stats, run.visit and run.visit.stats or nil, zone = zone }
 end
 

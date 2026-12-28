@@ -183,7 +183,8 @@ test("a row and the badge keep nothing from what they showed before", function()
     ok(table.concat(name._textColor, ",") ~= dead)
     ns.Session:ActiveRun().name = "The Extraordinarily Long Name of a Dungeon Nobody Remembers"
     LW:Refresh(); ok(L.run._width > 0)
-    ns.Session:StartRun("Herb farm", "manual"); LW:Refresh(); eq(L.run._width, 0)
+    -- A manual run's name has its own width, for its buttons: none of the dungeon's is left.
+    ns.Session:StartRun("Herb farm", "manual"); LW:Refresh(); eq(L.run._width, math.ceil(L.run:GetStringWidth()) + 2)
 end)
 
 test("the window stays put at its top edge after it was dragged", function()
