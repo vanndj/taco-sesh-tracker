@@ -416,3 +416,61 @@ test("the farm loop: out, reset, in; each run has its own gold and the card star
         clear(ns); local r = run(ns); ns.Session:StopRun(); eq(finished(ns, r), true, "way " .. i)
     end
 end)
+
+test("a new session inside goes on with the pause, and a run that was ever paused keeps its mark", function()
+    for _, resumed in ipairs({ false, true }) do
+        local ns = inside()
+        Tick(100); ns.Session:PauseRun(); Tick(500)
+        if resumed then ns.Session:ResumeRun() end
+        ns.Session:NewSession(); Tick(50); loot(ns, 100); ns.Session:Tick()
+        local r = run(ns)
+        eq(r.paused, not resumed or nil); eq(r.played, resumed and 50 or 0); eq(r.stats.gold.loot, resumed and 100 or 0)
+        eq(cur(ns).played, 50); eq(cur(ns).stats.gold.loot, 100)
+        ns.Session:ResumeRun(); clear(ns); ns.Session:StopRun()
+        eq(result(ns, r), ", full clear"); eq(finished(ns, r), false)
+    end
+    -- Playing again after a stop is a fresh start.
+    local ns = inside(); ns.Session:PauseRun(); ns.Session:StopRun(); ns.Session:StartHere()
+    eq(run(ns).paused, nil); eq(run(ns).wasPaused, nil)
+end)
+
+local function die() FireEvent("PLAYER_DEAD"); mock.ghost = true; leave() end
+test("dying and running back after a stop doesn't start a run; being raised outside is a trip out", function()
+    local ns = inside(); kill(ANTUSUL); ns.Session:StopRun(); die(); Tick(60)
+    FireEvent("ZONE_CHANGED_NEW_AREA"); enter(); eq(run(ns), nil); mock.ghost = false; FireEvent("PLAYER_UNGHOST"); eq(run(ns), nil)
+    ns.Session:StartHere(); eq(run(ns).partial, true); eq(ns.Bosses:List(run(ns)).killed, 1)
+    -- Stopped on the way back.
+    ns = inside(); kill(ANTUSUL); die(); ns.Session:StopRun(); enter(); eq(run(ns), nil); mock.ghost = false
+    -- Raised by the spirit healer.
+    ns = inside(); kill(ANTUSUL); ns.Session:StopRun(); die(); Tick(5); mock.ghost = false; FireEvent("PLAYER_UNGHOST")
+    enter(); eq(run(ns).kind, "dungeon"); eq(run(ns).partial, nil)
+end)
+
+local function others(ns)
+    for _, boss in ipairs(ns.BossData[209].bosses) do
+        if boss.encounter and not boss.rare and boss.encounter ~= ANTUSUL then Tick(100); kill(boss.encounter, boss.name) end
+    end
+end
+test("a run after a stop and a trip out is no clear when its bosses died in two instances", function()
+    for i, way in ipairs({
+        function() end,
+        function() return relog(0) end,
+        function(ns) ns.Session:StopRun(); leave(); Tick(20); enter(); return ns end, -- remembered through a run that killed nothing
+    }) do
+        local ns = inside(); kill(ANTUSUL); Tick(300); ns.Session:StopRun(); leave(); Tick(20); enter()
+        ns = way(ns) or ns
+        others(ns); leave(); Tick(60); enter(); Tick(100); kill(ANTUSUL)
+        local r = run(ns); ns.Session:StopRun(); eq(finished(ns, r), false, "way " .. i); eq(result(ns, r):find("full clear"), nil, "way " .. i)
+    end
+    -- The boss died before any trip: the instance was new, so a later trip doesn't matter.
+    local ns = inside(); kill(ANTUSUL); Tick(300); ns.Session:StopRun(); leave(); Tick(20); enter()
+    Tick(10); kill(ANTUSUL); leave(); Tick(20); enter(); others(ns)
+    local r = run(ns); ns.Session:StopRun(); eq(finished(ns, r), true)
+end)
+
+test("out for more than half an hour after a stop, the instance is a new one", function()
+    for _, c in ipairs({ { 1700, false }, { 1900, true } }) do
+        local ns = inside(); Tick(300); ns.Session:StopRun(); leave(); Tick(c[1]); FireEvent("ZONE_CHANGED_NEW_AREA"); enter(); clear(ns)
+        local r = run(ns); ns.Session:StopRun(); eq(finished(ns, r), c[2], c[1])
+    end
+end)

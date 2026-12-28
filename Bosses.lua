@@ -226,7 +226,31 @@ function B:CarryOver(old, run)
             b.kills[key] = { on = clock(run), name = kill.name, wing = kill.wing, id = kill.id, via = kill.via }
         end
     end
+    B:Remember({ bosses = { past = from.past } }, run)
     ns:Fire("BOSS_CHANGED")
+end
+
+-- What died in `old`, an earlier run of what may be the same instance or a new one: `past` of the new
+-- run's record, by key. The next death of one of these tells which (knowPast).
+function B:Remember(old, run)
+    local from = type(old.bosses) == "table" and old.bosses or {}
+    local past
+    for _, list in ipairs({ type(from.kills) == "table" and from.kills or {}, type(from.past) == "table" and from.past or {} }) do
+        for key in pairs(list) do
+            past = past or {}
+            past[key] = true
+        end
+    end
+    if past then record(run).past = past end
+end
+
+-- A boss died. If it was dead before the run and the player hasn't been out since, the instance was new when
+-- the run began. If they have, it may have been reset in the middle of the run, which then is no clear.
+local function knowPast(run, key)
+    local b = record(run)
+    if type(b.past) ~= "table" or not b.past[key] then return end
+    if run.visit then b.unsure = true end
+    b.past = nil
 end
 
 ---------------------------------------------------------------------------
@@ -249,6 +273,7 @@ function B:OnEncounter(id, name)
     local key = boss and keyOf(boss) or id and "e" .. id or "b" .. name
     local split = diedBefore(run, key, id)
     if split then run = splitRun(run, split); b = record(run) end
+    knowPast(run, key)
     local changed
     if boss then
         changed = add(run, key, boss.name, boss.wing, id, "encounter")
@@ -296,6 +321,7 @@ function B:OnDeadCreature(npc, name, via)
         return
     end
     run = tick()
+    if run and (via == "died" or via == "xp") then knowPast(run, keyOf(boss)) end -- not a body, which may be old
     if run and add(run, keyOf(boss), boss.name, boss.wing, nil, via) then
         if boss.wing then setWing(b, boss.wing) end
         ns:Fire("BOSS_CHANGED")

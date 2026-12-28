@@ -9,7 +9,7 @@
 ### Changed
 - **The live window and its tooltip show a dungeon or raid run's own numbers** while the run is on, as they do for manual runs: they start from zero when you zone in. The time at the top stays the session's. In battlegrounds the window still shows the session.
 - **A run that was ever paused doesn't count toward best and average clear times.** It still counts as a run and as a full clear, and **This run** in history says why there is no comparison.
-- **After you stop a dungeon or raid run, it stays stopped** while you are inside, also through a `/reload` or a short relog. Press play, or go out and back in, for a new one. A manual run started inside is no longer replaced after a `/reload` either.
+- **After you stop a dungeon or raid run, it stays stopped** while you are inside, also through dying and running back, a `/reload` or a short relog. Press play, or go out and back in, for a new one. A manual run started inside is no longer replaced after a `/reload` either.
 - **Stop run** is in the right-click menu only during a battleground.
 - The compact view drops the big number's unit (`14.8k/hr`) when a run's line would leave too little of its name.
 

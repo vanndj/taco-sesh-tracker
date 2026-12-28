@@ -39,6 +39,7 @@ local function repairRun(run)
     run.wasPaused, run.wasPausedAtLeave = (run.paused or run.wasPaused == true) or nil, run.wasPausedAtLeave == true or nil
     run.pausedFor, run.pausedForAtLeave = tonumber(run.pausedFor), tonumber(run.pausedForAtLeave)
     if run.openInstance ~= "inside" and run.openInstance ~= "left" then run.openInstance = nil end
+    run.openLeft = run.openInstance and tonumber(run.openLeft)
     run.stats = Stats.Repair(run.stats)
     if run.statsAtLeave ~= nil then run.statsAtLeave = Stats.Repair(run.statsAtLeave) end
     run.outside = type(run.outside) == "table" and { at = tonumber(run.outside.at), zones = Zones.Repair(run.outside.zones) or {} } or nil
@@ -259,7 +260,8 @@ local function endOpenMatch(run)
 end
 
 -- The dungeon or raid run that was stopped by hand, in this session or an earlier one, while its instance
--- may still be the same: `openInstance` is "inside" until the player has been out of it, then "left".
+-- may still be the same: `openInstance` is "inside" until the player has been out of it, then "left" (at
+-- `openLeft`). A ghost running back hasn't been out.
 local function openIn(session)
     local list = type(session) == "table" and type(session.runs) == "table" and session.runs or {}
     for i = #list, 1, -1 do
@@ -276,7 +278,17 @@ end
 
 function S:CloseOpenInstance()
     local open = self:OpenInstance()
-    if open then open.openInstance = nil end
+    if open then open.openInstance, open.openLeft = nil, nil end
+end
+
+local function isGhost()
+    local ghost = UnitIsGhost and UnitIsGhost("player")
+    return not ns.Secret(ghost) and ghost and true or false
+end
+
+local function leaveOpen()
+    local open = not isGhost() and S:OpenInstance()
+    if open and open.openInstance == "inside" then open.openInstance, open.openLeft = "left", ns.Now() end
 end
 
 local function seal(session, stopTime)
@@ -294,7 +306,7 @@ function S:SealOld(session, lastSeen)
     seal(session, lastSeen)
     for _, r in ipairs(session.runs) do
         endOpenMatch(r)
-        r.openInstance = nil
+        r.openInstance, r.openLeft = nil, nil
     end
 end
 
@@ -311,19 +323,25 @@ function S:Close(session, stopTime)
 end
 
 -- Inside an instance the new session gets its own run at once, unless the player stopped theirs there.
+-- A pause goes on in it, and one that was ever paused leaves its mark.
 function S:NewSession()
     local s = self:Current()
-    local old
+    local old, paused
     if s then
         self:Tick()
         old = self:ActiveRun()
         if old and old.leftAt then old = nil end -- not the instance the player is in
+        paused = old and old.paused
         self:Close(s, ns.Now())
     end
     local new = self:StartSession(ns.Now())
     self:CheckInstance()
     local run = self:ActiveRun()
-    if old and run and run.kind == old.kind and run.name == old.name then self:CarryOver(old, run) end
+    if old and run and run.kind == old.kind and run.name == old.name then
+        self:CarryOver(old, run)
+        if S.CanPause(run) then run.paused, run.wasPaused = paused, old.wasPaused end
+        if run.paused then ns:Fire("RUN_CHANGED", run) end
+    end
     return new
 end
 
@@ -423,16 +441,17 @@ end
 -- The player zoned out, so the instance may be reset before they are back. Logging out inside is
 -- not that, and neither is dying: a ghost runs back to the same instance.
 local function markZonedOut(run)
-    local ghost = UnitIsGhost and UnitIsGhost("player")
-    run.zonedOut = ns.Secret(ghost) or not ghost or nil
+    run.zonedOut = not isGhost() or nil
     -- A second look, after a ghost was raised outside, finds the wing already forgotten.
     run.leftWing = run.leftWing or (type(run.bosses) == "table" and run.bosses.wing) or nil
 end
 
 -- Raised outside without a loading screen: from here on it is a trip like any other.
 ns:RegisterEvent("PLAYER_UNGHOST", function()
-    local run = ns.ready and S:ActiveRun()
-    if isAuto(run) and run.leftAt and not run.zonedOut and not IsInInstance() then markZonedOut(run) end
+    if not ns.ready or IsInInstance() then return end
+    leaveOpen()
+    local run = S:ActiveRun()
+    if isAuto(run) and run.leftAt and not run.zonedOut then markZonedOut(run) end
 end)
 
 -- Back after zoning out. Should it turn out that the instance was reset meanwhile, the run is split
@@ -489,13 +508,14 @@ end
 function S:CloseByHand(at, auto)
     local run = self:ActiveRun()
     local match = self:InBattleground()
-    local instance = isAuto(run) and (run.leftAt and "left" or "inside")
+    local instance = isAuto(run) and (run.leftAt and run.zonedOut and "left" or "inside")
+    local left = run and run.leftAt
     self:CloseRunOf(self:Current(), at)
     if auto then return end
     if match then run.openMatch = true end
     if instance then
         self:CloseOpenInstance()
-        run.openInstance = instance
+        run.openInstance, run.openLeft = instance, instance == "left" and left or nil
     end
 end
 
@@ -772,20 +792,22 @@ end
 -- Starts the run of the dungeon or raid the player is in. When they stopped one there by hand and are still in
 -- the same instance, this one joined it midway (`partial`): what is dead stays dead, and it is neither a
 -- full clear nor a time to compare. Once they have been out that can't be told, as the instance may
--- have been reset; but only while the stopped run had killed none of the bosses a clear needs can it be
--- mistaken for one.
+-- have been reset. When the stopped run had killed a boss that a clear needs, its next death tells
+-- (Bosses:Remember); otherwise the run counts as joined midway. An instance left for as long as ends a
+-- session (S.RELOG) is taken to be a new one.
 function S:StartInstanceRun(instanceType)
     local name, kind = instanceName(), instanceType == "raid" and "raid" or "dungeon"
     local open = self:OpenInstance()
-    local where = open and open.name == name and open.kind == kind and open.openInstance
-    if where == "left" then
-        local killed = ns.HistoryData.BossCount({ kind = "run", record = open })
-        where = (killed or 0) == 0 and where or nil
+    if open and ns.Now() - (tonumber(open.openLeft) or ns.Now()) > S.RELOG then
+        self:CloseOpenInstance()
+        open = nil
     end
+    local where = open and open.name == name and open.kind == kind and open.openInstance
+    local killed = where == "left" and ns.HistoryData.BossCount({ kind = "run", record = open }) or 0
     self:CloseOpenInstance()
     local run = self:StartRun(name, kind)
-    if where then run.partial = true end
-    if where == "inside" then self:CarryOver(open, run) end
+    if where and killed == 0 then run.partial = true end
+    if where == "inside" then self:CarryOver(open, run) elseif where then ns.Bosses:Remember(open, run) end
     return run
 end
 
@@ -809,10 +831,7 @@ function S:CheckInstance(reason)
     local inMatch = inInstance and instanceType == "pvp"
     local inDungeon = inInstance and (instanceType == "party" or instanceType == "raid")
     if not inMatch and reason ~= "login" then self:CloseOpenMatch() end
-    if not inDungeon and reason ~= "login" then
-        local open = self:OpenInstance()
-        if open then open.openInstance = "left" end
-    end
+    if not inDungeon and reason ~= "login" then leaveOpen() end
     if inMatch or (isBattleground(run) and not inDungeon) then
         -- The map and the match aren't reliable yet at PLAYER_LOGIN; the world appears right after.
         if reason == "login" then return end
