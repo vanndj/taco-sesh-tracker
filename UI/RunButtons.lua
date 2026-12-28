@@ -1,5 +1,6 @@
--- Taco Sesh Tracker: the live window's buttons for manual runs. Play starts one, pause (or resume)
--- and stop go with the one that runs, and clicking its name renames it. The window places them.
+-- Taco Sesh Tracker: the live window's buttons for runs. Play starts one, pause (or resume) and
+-- stop go with the one that runs, except in a battleground, and clicking a manual run's name renames
+-- it. The window places them.
 local _, ns = ...
 local B = {}
 ns.RunButtons = B
@@ -95,7 +96,7 @@ end
 function B.Create(LW)
     local S = ns.Session
     LW.playButton = make(LW, "play", function()
-        if not S:ActiveRun() then ns.StartManualRun(zoneName()) end
+        if not S:ActiveRun() then ns.StartRunHere(zoneName()) end
     end)
     triangle(LW.playButton, "controls.playIcon")
 
@@ -114,7 +115,7 @@ function B.Create(LW)
 
     local stop = make(LW, "stop", function()
         local run = S:ActiveRun()
-        if run and run.kind == "manual" then ns.slash.run("stop") end
+        if S.CanPause(run) then ns.slash.run("stop") end
     end)
     stop.square = center(W.Solid(stop, "OVERLAY", "controls.stopIcon"))
     stop.square:SetSize(7, 7)

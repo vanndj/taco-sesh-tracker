@@ -158,7 +158,7 @@ end)
 test("a cleared dungeon says so, and a run still going too", function()
     local ns = start(function(ns, t)
         local r = run(ns, "Deadmines", "dungeon", t - DAY)
-        ns.HistoryData.Finished = function(e) return e.record == r end
+        ns.HistoryData.FullClear = function(e) return e.record == r end
         return { session(ns, t - DAY, { runs = { r, run(ns, "Deadmines", "dungeon", t - DAY + 60) } }) }
     end)
     SlashCmdList.TACOSESH("run Herbs")

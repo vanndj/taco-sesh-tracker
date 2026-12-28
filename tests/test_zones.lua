@@ -260,7 +260,7 @@ test("whatever happens, zones and runs add up to the session", function()
         quiet()
         local places, trail = { ELWYNN, WESTFALL, STORMWIND, CAVE, KINGDOMS, DUROTAR }, {}
         for i = 1, 60 do
-            local what = rnd(13); trail[#trail + 1] = what
+            local what = rnd(15); trail[#trail + 1] = what
             if what <= 2 then go(places[rnd(#places)])
             elseif what == 3 then if mock.inInstance then leave() else enter(unpack(({ { "Zul'Farrak" }, { "Zul'Farrak" }, { "Onyxia's Lair", "raid" }, { "Warsong Gulch", "pvp" }, { "Arena", "arena" } })[rnd(5)])) end
                 mock.matchState, mock.matchDuration = rnd(5), rnd(300); FireEvent("PVP_MATCH_STATE_CHANGED")
@@ -272,6 +272,8 @@ test("whatever happens, zones and runs add up to the session", function()
             elseif what == 9 then loot(); ns:Fire("KILL")
             elseif what == 10 then mock.now = mock.now + 3; FireEvent("PLAYER_DEAD"); FireEvent("PLAYER_ALIVE")
             elseif what == 11 then if ns.Session:ActiveRun() then ns.Session:StopRun() else ns.Session:StartRun("Herbs") end
+            elseif what == 12 then if not ns.Session:PauseRun() then ns.Session:ResumeRun() end
+            elseif what == 13 then if not ns.Session:ActiveRun() then ns.StartRunHere("Herbs") end
             else ns:Fire("XP", "kill", rnd(50)); ns:Fire("GOLD", ({ "loot", "vendor", "quest", "mail", "spent" })[rnd(5)], rnd(90)) end
             Tick(({ 1, 7, 45, 130, 400 })[rnd(5)])
             local label = "seed " .. seed .. " after " .. table.concat(trail, ",")

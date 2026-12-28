@@ -1,5 +1,5 @@
 -- Taco Sesh Tracker: the live window's hover tooltip. One card for each stat earned this session, or
--- in the manual run that is on,
+-- in the run that is on (but not a battleground),
 -- with its rate, how that compares with your usual, its goal and where it came from.
 --
 -- Each card is first described as a table (name, total, rate, ..., lines) and then drawn into
@@ -407,12 +407,13 @@ end
 function T:Draw()
     local session = ns.Session and ns.Session:Current()
     if not session then return false end
-    -- What the window shows: the session, or the manual run that is on.
+    -- What the window shows: the session, or the run that is on.
     local record = ns.LiveWindow:Shown(session)
     local run = record ~= session and record or nil
-    -- A rename changes which runs it is compared with.
-    if not self.entry or self.entry.record ~= record or self.entryName ~= record.name then
-        self.entries, self.peers, self.entryName = D.Entries(ns.char, true), {}, record.name
+    -- A rename, or a wing that becomes known, changes which runs it is compared with.
+    local place = run and D.Place(run) or nil
+    if not self.entry or self.entry.record ~= record or (place and not D.SamePlace(self.place, place)) then
+        self.entries, self.peers, self.place = D.Entries(ns.char, true), {}, place
         for _, e in ipairs(self.entries) do
             if e.record == record then self.entry = e break end
         end
@@ -462,8 +463,11 @@ function T:Draw()
     if run and run.kind == "manual" then
         second = run.paused and "Run paused. Click its name to rename it" or "Click the run's name to rename it"
     elseif ns.LiveWindow.bosses ~= nil and not ns.db.settings.live.compact then
-        second = ("Click the %s's name to %s its bosses"):format(run and run.kind == "raid" and "raid" or "dungeon",
-            ns.db.settings.live.bossesFolded and "show" or "hide")
+        second = (run and run.paused and "Run paused. Click its name to %s its bosses"
+            or run and run.kind == "raid" and "Click the raid's name to %s its bosses"
+            or "Click the dungeon's name to %s its bosses"):format(ns.db.settings.live.bossesFolded and "show" or "hide")
+    elseif run and run.paused then
+        second = "Run paused"
     end
     self.foldHint:SetShown(second ~= nil)
     if second then
@@ -491,5 +495,5 @@ ns:On("THEME_CHANGED", function() T:Refresh() end)
 function T:Hide()
     if not self.frame then return end
     self.frame:Hide()
-    self.entry, self.entries, self.peers, self.entryName = nil, nil, nil, nil
+    self.entry, self.entries, self.peers, self.place = nil, nil, nil, nil
 end

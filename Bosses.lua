@@ -9,7 +9,8 @@
 --
 -- Saved on the run, so it survives a reload, a disconnect and a trip outside:
 --   run.bosses = { map, wing, since = run.played when the instance was last reset,
---                  left = true while outside, entered = run.played at the last return,
+--                  left = true while outside, entered = the run's clock at the last return and
+--                  enteredPlayed = run.played then,
 --                  kills = { [key] = { at, on, name, wing, id, via } },
 --                  hidden = { died, loot }, hold }
 --   hold: the wing kept while the player runs back after dying, when it has a kill; missing
@@ -17,7 +18,9 @@
 --   the player is in that wing again, something dies in another one, or the map names a wing.
 --   hidden: how many reports of a death and of a loot source had a hidden GUID (one death or body can
 --   be reported twice). Missing until it happens; only there to find out what the client hides.
---   at: seconds into the run, nil for a boss that was dead before; on: run.played when recorded;
+--   at: seconds into the run, nil for a boss that was dead before; on: the run's clock when
+--   recorded. That is Session.Clock: run.played and the pauses, so it tells the order of things in a
+--   paused run too;
 --   id: the encounter that was reported, nil if it was recognized some other way;
 --   via: how it was recognized: "encounter", "died" (the GUID of a death), "target", "mouseover",
 --   "focus", "softinteract", "group" (a group member's target), "xp", "loot" or "lock" (the game says
@@ -46,6 +49,8 @@ end
 local function isGhost()
     return UnitIsGhost ~= nil and isTrue(UnitIsGhost("player"))
 end
+
+local function clock(run) return ns.Session.Clock(run) end
 
 local function isInstanceRun(run)
     return type(run) == "table" and (run.kind == "dungeon" or run.kind == "raid")
@@ -134,7 +139,8 @@ local function startOver(b, kill, played)
         b.kills, b.since, b.hold = {}, played, nil
         return
     end
-    local kills, late = {}, math.max(0, entered - b.since)
+    local since = tonumber(b.enteredPlayed) or entered
+    local kills, late = {}, math.max(0, since - b.since)
     for key in pairs(b.kills) do
         local other = killOf(b, key)
         if other and (tonumber(other.on) or 0) >= entered then
@@ -142,14 +148,14 @@ local function startOver(b, kill, played)
             other.at = tonumber(other.at) and math.max(0, other.at - late)
         end
     end
-    b.kills, b.since, b.hold = kills, entered, nil
+    b.kills, b.since, b.hold = kills, since, nil
 end
 
 -- Puts a kill on the record. Returns whether that changed anything.
 local function add(run, key, name, wing, id, via)
     local b = record(run)
     local kill = killOf(b, key)
-    local gap = kill and run.played - (tonumber(kill.on) or 0) or 0
+    local gap = kill and clock(run) - (tonumber(kill.on) or 0) or 0
     if kill and gap <= B.REPEAT then
         if kill.at then return false end
         kill.at, kill.id, kill.via = math.max(0, run.played - b.since), id, via -- the lock update came first
@@ -159,7 +165,7 @@ local function add(run, key, name, wing, id, via)
         if not id or (kill.id and kill.id ~= id) then return false end
         startOver(b, kill, run.played)
     end
-    b.kills[key] = { at = run.played - b.since, on = run.played, name = name, wing = wing, id = id, via = via }
+    b.kills[key] = { at = run.played - b.since, on = clock(run), name = name, wing = wing, id = id, via = via }
     return true
 end
 
@@ -171,8 +177,9 @@ local function splitRun(run, died)
     -- The player was also out on an earlier trip after that boss died. The reset may have been then,
     -- with part of the next instance in the old run: neither run counts as a clear.
     local unsure = died and run.visit and (tonumber(run.visit.earlier) or -1) >= (tonumber(died.on) or 0)
-    local old, new, since = ns.Session:SplitRun()
+    local old, new, visit = ns.Session:SplitRun()
     if not new then return run end
+    local since, played = clock(visit), visit.played -- the return, by the clock and in played time
     local from, b = record(old), record(new)
     b.map, b.wing = from.map, from.wing
     for key in pairs(from.kills) do
@@ -180,16 +187,17 @@ local function splitRun(run, died)
         if kill and (tonumber(kill.on) or 0) >= since then
             from.kills[key] = nil
             kill.on = kill.on - since
-            if kill.at then kill.at = kill.on end
+            if tonumber(kill.at) then kill.at = math.max(0, kill.at + from.since - played) end
             b.kills[key] = kill
         elseif kill and (tonumber(kill.again) or -1) >= since then
             -- Seen dead again since the return, which only now counts as its death.
             local on = kill.again - since
-            b.kills[key] = { at = on, on = on, name = kill.name, wing = kill.wing, via = kill.againVia }
+            local at = tonumber(kill.againPlayed) and math.max(0, kill.againPlayed - played) or on
+            b.kills[key] = { at = at, on = on, name = kill.name, wing = kill.wing, via = kill.againVia }
         end
-        if kill then kill.again, kill.againVia = nil, nil end
+        if kill then kill.again, kill.againPlayed, kill.againVia = nil, nil, nil end
     end
-    from.wing, from.left, from.entered, from.hold = leftWing or from.wing, nil, nil, nil
+    from.wing, from.left, from.entered, from.enteredPlayed, from.hold = leftWing or from.wing, nil, nil, nil, nil
     if unsure then from.unsure, b.unsure = true, true end
     return new
 end
@@ -202,7 +210,7 @@ local function diedBefore(run, key, id)
     local kill = killOf(record(run), key)
     if not kill or (kill.id and kill.id ~= id) then return nil end
     local on = tonumber(kill.on) or 0
-    if run.played - on > B.REPEAT and on < run.visit.played then return kill end
+    if clock(run) - on > B.REPEAT and on < clock(run.visit) then return kill end
 end
 
 -- A new session in the same instance: what died in `old` is still dead in `run`, as dead before.
@@ -215,7 +223,7 @@ function B:CarryOver(old, run)
     for key in pairs(type(from.kills) == "table" and from.kills or {}) do
         local kill = killOf(from, key)
         if kill and not killOf(b, key) then
-            b.kills[key] = { on = run.played, name = kill.name, wing = kill.wing, id = kill.id, via = kill.via }
+            b.kills[key] = { on = clock(run), name = kill.name, wing = kill.wing, id = kill.id, via = kill.via }
         end
     end
     ns:Fire("BOSS_CHANGED")
@@ -282,8 +290,9 @@ function B:OnDeadCreature(npc, name, via)
         -- Dead from before the last return. It may be the same body, so this shows no reset, but
         -- should one show later, this was its death in the new instance (splitRun).
         local visit = run.visit
-        if visit and (tonumber(kill.on) or 0) < visit.played and (tonumber(kill.again) or -1) < visit.played
-            and tick() then kill.again, kill.againVia = run.played, via end
+        local since = visit and clock(visit)
+        if visit and (tonumber(kill.on) or 0) < since and (tonumber(kill.again) or -1) < since
+            and tick() then kill.again, kill.againPlayed, kill.againVia = clock(run), run.played, via end
         return
     end
     run = tick()
@@ -484,7 +493,7 @@ local function checkLocks(run)
     for boss in pairs(dead) do
         local key = keyOf(boss)
         if not killOf(b, key) then
-            b.kills[key] = { on = run.played, name = boss.name, wing = boss.wing, via = "lock" }
+            b.kills[key] = { on = clock(run), name = boss.name, wing = boss.wing, via = "lock" }
             changed = true
         end
     end
@@ -498,7 +507,7 @@ local function look(entered)
     local run = tick()
     if not run then return end
     local b = record(run)
-    if b.left then b.left, b.entered = nil, run.played end
+    if b.left then b.left, b.entered, b.enteredPlayed = nil, clock(run), run.played end
     local map = GetInstanceInfo and ns.PlainNumber((select(8, GetInstanceInfo())))
     local changed = false
     if map and map > 0 and map ~= b.map then b.map, changed = map, true end
@@ -557,6 +566,9 @@ end
 ns:RegisterEvent("CHAT_MSG_SYSTEM", function(_, text)
     text = plainText(text)
     if not text or not ns.ready or type(INSTANCE_RESET_SUCCESS) ~= "string" then return end
+    -- A run that was stopped by hand: the next one is of another instance.
+    local open = ns.Session:OpenInstance()
+    if open and text == INSTANCE_RESET_SUCCESS:format(tostring(open.name)) then ns.Session:CloseOpenInstance() end
     local run = ns.Session:ActiveRun()
     if not isInstanceRun(run) or type(run.name) ~= "string" then return end
     if text ~= INSTANCE_RESET_SUCCESS:format(run.name) then return end
@@ -565,6 +577,7 @@ ns:RegisterEvent("CHAT_MSG_SYSTEM", function(_, text)
     if run ~= ns.Session:ActiveRun() then return end -- out for too long: the run is over
     if run.leftAt then
         ns.Session:StopRun()
+        ns.Session:CloseOpenInstance()
         return
     end
     local new = splitRun(run)

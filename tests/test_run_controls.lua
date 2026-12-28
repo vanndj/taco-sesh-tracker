@@ -103,10 +103,10 @@ test("time away while paused is not the run's", function()
     ok(run(ns).away <= run(ns).played)
 end)
 
-test("only a manual run can be paused, and only once", function()
+test("a battleground can't be paused, and a run only once", function()
     local ns = boot()
     eq(ns.Session:PauseRun(), nil); eq(ns.Session:ResumeRun(), nil)
-    enter("The Deadmines")
+    enter("Warsong Gulch", "pvp")
     eq(ns.Session:PauseRun(), nil); eq(run(ns).paused, nil)
     ns.Session:StartRun("Herbs", "manual")
     eq(ns.Session:ResumeRun(), nil)
@@ -166,10 +166,10 @@ test("saved data without the field loads unchanged and a bad one is dropped", fu
         ns = relog(0)
         eq(run(ns).paused, nil)
     end
-    enter("The Deadmines")
+    enter("Warsong Gulch", "pvp")
     run(ns).paused = true
     ns = relog(0)
-    eq(run(ns).paused, nil, "not on a dungeon run")
+    eq(run(ns).paused, nil, "not on a battleground run")
     cur(ns).runs[1].paused = true
     ns = relog(0)
     eq(cur(ns).runs[1].paused, nil, "not on a closed run")
@@ -196,9 +196,9 @@ end
 test("/taco run pause and resume, with a message when they don't apply", function()
     local ns = boot()
     ok(say("run pause"):find("No run is active.", 1, true)); ok(say("run resume"):find("No run is active.", 1, true))
-    enter("The Deadmines")
-    ok(say("run pause"):find("Only a manual run can be paused.", 1, true))
-    ok(say("run RESUME"):find("Only a manual run can be paused.", 1, true))
+    enter("Warsong Gulch", "pvp")
+    ok(say("run pause"):find("A battleground run can't be paused.", 1, true))
+    ok(say("run RESUME"):find("A battleground run can't be paused.", 1, true))
     say("run Herbs")
     ok(say("run resume"):find("The run isn't paused.", 1, true))
     Tick(720)
@@ -273,15 +273,15 @@ test("pause, resume and stop work from the badge", function()
     eq(run(ns), nil); eq(shown(ns), "play")
 end)
 
-test("dungeon, raid and battleground runs have no buttons", function()
-    for _, case in ipairs({ { "The Deadmines", "party" }, { "Molten Core", "raid" }, { "Warsong Gulch", "pvp" } }) do
+test("dungeon and raid runs have pause and stop, a battleground has no buttons", function()
+    for _, case in ipairs({ { "The Deadmines", "party", "pause stop" }, { "Molten Core", "raid", "pause stop" }, { "Warsong Gulch", "pvp", "" } }) do
         for _, compact in ipairs({ false, true }) do
             local ns = boot()
             ns.LiveWindow:SetCompact(compact)
             enter(case[1], case[2])
             local _, L = window(ns)
-            eq(shown(ns), "", case[1])
-            if not compact then
+            eq(shown(ns), case[3], case[1])
+            if not compact and case[3] == "" then
                 local p = L.runTime._points[1]
                 eq(p[1], "RIGHT"); eq(p[2], -3, "the time sits where it did")
             end
@@ -289,14 +289,16 @@ test("dungeon, raid and battleground runs have no buttons", function()
     end
 end)
 
-test("leaving a manual run for a dungeon puts the badge back", function()
+test("leaving a manual run for a dungeon leaves nothing of its pause, and a battleground puts the badge back", function()
     local ns = farm()
     ns.Session:PauseRun()
     window(ns)
     enter("The Deadmines")
     local _, L = window(ns)
-    eq(shown(ns), ""); eq(L.runTime._points[1][2], -3)
+    eq(shown(ns), "pause stop")
     ok(not L.run:GetText():find(ns.Theme:Code("text.liveMuted"), 1, true))
+    enter("Warsong Gulch", "pvp"); window(ns)
+    eq(shown(ns), ""); eq(L.runTime._points[1][2], -3)
 end)
 
 test("a command or an event updates the buttons at once", function()

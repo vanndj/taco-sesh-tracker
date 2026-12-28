@@ -631,11 +631,12 @@ local function wholeMatch(r)
 end
 
 -- One instance cleared during the run: every boss that is always there died in it, none was dead
--- before, and there was no reset in between. The last boss alone says nothing about the time.
-local function fullClear(r)
+-- before, there was no reset in between and it wasn't joined midway (`partial`). The last boss alone says
+-- nothing about the time.
+local function cleared(r)
     local b = type(r.bosses) == "table" and r.bosses or {}
     local data = b.map and ns.BossData[b.map]
-    if not data or b.unsure or (tonumber(b.since) or 0) > 0 then return false end
+    if not data or b.unsure or r.partial or (tonumber(b.since) or 0) > 0 then return false end
     local wings = wingsOf(r)
     if not wings and hasWings(b.map) then return false end
     local dead, inRun = {}, {}
@@ -654,13 +655,19 @@ local function fullClear(r)
     return needed > 0
 end
 
--- Whether a run's played time is that of the whole thing. A manual run never tells.
+-- Whether all the bosses died in a dungeon or raid run. Its time may still not count (D.Finished).
+function D.FullClear(e)
+    local r = e.record
+    return e.kind == "run" and r.stop ~= nil and (r.kind == "dungeon" or r.kind == "raid") and cleared(r)
+end
+
+-- Whether a run's played time is that of the whole thing. A manual run never tells, and neither does one
+-- that was paused: its clock stood still for a while.
 function D.Finished(e)
     local r = e.record
     if e.kind ~= "run" or not r.stop or played(r) <= 0 then return false end
     if r.kind == "battleground" then return wholeMatch(r) end
-    if r.kind == "dungeon" or r.kind == "raid" then return fullClear(r) end
-    return false
+    return not r.wasPaused and D.FullClear(e)
 end
 
 -- How many of the bosses that are always there died in a dungeon or raid run, and how many there are; nil
@@ -691,7 +698,7 @@ function D.ResultText(e)
         return text or ""
     end
     if D.IsLive(e) then return "" end
-    if D.Finished(e) then return ", full clear" end
+    if D.FullClear(e) then return ", full clear" end
     local killed, all = D.BossCount(e)
     if not killed or killed == all then return "" end -- all dead, but not all in this run
     return ", " .. killed .. " of " .. all .. " bosses"
@@ -763,7 +770,7 @@ local function thisRun(e, s, line)
     local pvp = r.kind == "battleground"
     local result = r.result ~= nil and Format.Result(r, GREY) or ""
     if result == "" then
-        result = D.IsLive(e) and "In progress" or not pvp and D.Finished(e) and "Full clear" or ""
+        result = D.IsLive(e) and "In progress" or D.FullClear(e) and "Full clear" or ""
     end
     if result ~= "" then line("Result", result) end
     if played(r) > 0 then line("Length", clock(played(r))) end
@@ -798,7 +805,8 @@ function D.RunPage(entries, e)
     head(pvp and "This match" or "This run")
     thisRun(e, s, line)
     if (pvp or instance) and not D.Finished(e) then
-        note("This " .. (pvp and "match" or "run") .. " isn't in the times below.")
+        note(instance and e.record.wasPaused and "Paused, so its time doesn't count."
+            or "This " .. (pvp and "match" or "run") .. " isn't in the times below.")
     end
     if instance then
         head("Bosses")

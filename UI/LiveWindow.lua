@@ -32,7 +32,7 @@ local PLAY_ROOM = BUTTON_SIZE + 3 -- play, left of the clock
 local RUN_ROOM = 2 * BUTTON_SIZE + 2 -- pause and stop, at the right end of the run's line
 local DOUBLE_CLICK = 0.4 -- seconds after a run button that a second click means nothing to the window
 local GRIP_ROOM = 6 -- the compact view's buttons stay this far left of the side pad, clear of the size grip
-local COMPACT_NAME = 6 -- letters of a paused run's name the compact line keeps before "Paused" goes
+local KEEP_NAME = 6 -- letters of a run's name its line keeps before something else goes, first the word "Paused"
 -- The pad left and right of the rows, which a theme's art may widen (see ApplyArt).
 local SIDE = PAD
 
@@ -63,11 +63,11 @@ end
 ---------------------------------------------------------------------------
 -- Values
 ---------------------------------------------------------------------------
--- The record the window's numbers are about: the manual run while one is on, paused or not, and
--- otherwise the session `s` (the current one when left out).
+-- The record the window's numbers are about: the run while one is on, paused or not, and otherwise,
+-- or in a battleground, the session `s` (the current one when left out).
 function LW:Shown(s)
     local run = ns.Session:ActiveRun()
-    if run and run.kind == "manual" then return run end
+    if ns.Session.CanPause(run) then return run end
     return s or ns.Session:Current()
 end
 
@@ -308,7 +308,7 @@ end
 -- The last text of the bottom row: how the matches went while the newest run is a battleground, at
 -- the right end, otherwise the notable loot, after the loot count. Layout places it.
 local function setNotable(s, L)
-    local newest = s.runs and s.runs[#s.runs] -- a manual run has none
+    local newest = s.runs and s.runs[#s.runs] -- a run has none
     local matches = newest and newest.kind == "battleground" and Stats.Matches(s.runs)
     LW.notableBesideLoot = not matches or matches.played == 0
     if LW.notableBesideLoot then
@@ -353,7 +353,7 @@ function LW:SetTexts(s)
     local L = self.lines
     L.header:SetText("Taco Sesh")
     setTime(s, L)
-    s = self:Shown(s) -- the clock is the session's; all below it may be a manual run's
+    s = self:Shown(s) -- the clock is the session's; all below it may be a run's
 
     local hero, pinned = self:HeroStat(s)
     local faction = pairFaction(hero)
@@ -468,42 +468,60 @@ local function placeHeader(L, frame, look, y)
         number(title.x, 0), number(title.y, 0))
 end
 
--- The run badge. A battleground shows how it went once it is over. With a boss list it has a fold arrow and a count instead of the run's icon, and
--- the name gives way to what is right of it.
+-- The first `n` letters of a name. UTF-8: a letter can be several bytes.
+local function firstLetters(name, n)
+    local out = {}
+    for letter in name:gmatch("[^\128-\191][\128-\191]*") do
+        out[#out + 1] = letter
+        if #out == n then break end
+    end
+    return table.concat(out)
+end
+
+-- The run badge. A battleground shows how it went once it is over, and has no buttons. With a boss list
+-- it has a fold arrow and a count instead of the run's icon. The name gives way to what is right of it,
+-- and when a pause leaves too little of the name, the word "Paused" goes: the amber time says it too.
 function LW:SetBadge(run, list)
     local L = self.lines
     local folded = settings().bossesFolded
-    local manual = run.kind == "manual"
-    L.runTime:SetText(manual and run.paused and (PAUSE .. "Paused " .. Format.Duration(run.played) .. "|r")
-        or Format.Duration(run.played))
+    local buttons, time = ns.Session.CanPause(run), Format.Duration(run.played)
+    L.runTime:SetText(run.paused and (PAUSE .. "Paused " .. time .. "|r") or time)
     L.runTime:ClearAllPoints()
-    L.runTime:SetPoint("RIGHT", manual and -(3 + RUN_ROOM) or -3, 0) -- its buttons go right of it
+    L.runTime:SetPoint("RIGHT", buttons and -(3 + RUN_ROOM) or -3, 0) -- its buttons go right of it
     L.run:ClearAllPoints()
     L.run:SetPoint("LEFT", list and 14 or 3, 0)
     self.foldOpen:SetShown(list ~= nil and not folded)
     self.foldClosed:SetShown(list ~= nil and folded == true)
     local result = not list and Format.Result(run, GREY) or ""
     L.runCount:SetShown(list ~= nil or result ~= "")
-    if manual then
-        -- The name gives way to the time and the buttons.
-        local name = run.paused and (GREY .. run.name .. "|r") or run.name
-        local used = 3 + 4 + (L.runTime:GetStringWidth() or 0) + 3 + RUN_ROOM
-        local width = ns.Widgets.Fit(L.run, Format.RunIcon(run.kind) .. name, math.max(20, WIDTH - 2 * PAD + 4 - used))
-        self.nameButton:ClearAllPoints()
-        self.nameButton:SetPoint("LEFT", self.badge, "LEFT", 0, 0)
-        self.nameButton:SetSize(width + 3, 16)
-        return
-    end
-    if not list then
+    if not list and not buttons then
         L.runCount:SetText(result)
         L.run:SetWidth(0)
         L.run:SetText(Format.RunIcon(run.kind) .. run.name)
         return
     end
-    local full = list.total and list.total > 0 and list.killed >= list.total
-    L.runCount:SetText((full and GREEN or YELLOW) .. list.killed .. (list.total and "/" .. list.total or "") .. "|r")
-    local used = 14 + 8 + (L.runCount:GetStringWidth() or 0) + 8 + (L.runTime:GetStringWidth() or 0) + 3
-    ns.Widgets.Fit(L.run, run.name, math.max(20, WIDTH - 2 * PAD + 4 - used))
+    local used = (list and 14 + 8 or 3 + 4) + 3 + (buttons and RUN_ROOM or 0) -- all but the texts
+    if list then
+        local full = list.total and list.total > 0 and list.killed >= list.total
+        L.runCount:SetText((full and GREEN or YELLOW) .. list.killed .. (list.total and "/" .. list.total or "") .. "|r")
+        used = used + (L.runCount:GetStringWidth() or 0) + 8
+    else
+        L.runCount:SetText("")
+    end
+    local sign = list and "" or Format.RunIcon(run.kind)
+    local function room() return WIDTH - 2 * PAD + 4 - used - (L.runTime:GetStringWidth() or 0) end
+    if run.paused then
+        local short = firstLetters(run.name, KEEP_NAME)
+        L.run:SetWidth(0)
+        L.run:SetText(sign .. short .. (short ~= run.name and "..." or ""))
+        if (L.run:GetStringWidth() or 0) > room() then L.runTime:SetText(PAUSE .. time .. "|r") end
+    end
+    local width = ns.Widgets.Fit(L.run, sign .. (run.paused and (GREY .. run.name .. "|r") or run.name), math.max(20, room()))
+    if run.kind == "manual" then
+        self.nameButton:ClearAllPoints()
+        self.nameButton:SetPoint("LEFT", self.badge, "LEFT", 0, 0)
+        self.nameButton:SetSize(width + 3, 16)
+    end
 end
 
 local function wholeGold(c)
@@ -560,13 +578,13 @@ function LW:LayoutCompact(hasRun)
 
     local rate = self:CompactRate(self:Shown())
     local left, right = L.compactLeft, L.compactRight
-    local manual = hasRun and self.run.kind == "manual"
-    local room = manual and RUN_ROOM + GRIP_ROOM or 0 -- the run's buttons, right of the rate
+    local buttons = hasRun and ns.Session.CanPause(self.run)
+    local room = buttons and RUN_ROOM + GRIP_ROOM or 0 -- the run's buttons, right of the rate
     place(left, y)
     right:ClearAllPoints()
     right:SetPoint("TOPRIGHT", -SIDE - room, y)
     right:Show(); left:Show()
-    self:PlaceRunButtons(manual and self.run or nil, y)
+    self:PlaceRunButtons(buttons and self.run or nil, y)
     if hasRun then
         local run, list = self.run, self.bosses
         right:SetText(rate)
@@ -578,29 +596,39 @@ function LW:LayoutCompact(hasRun)
             local result = Format.Result(run, GREY)
             if result ~= "" then count = " " .. result end
         end
-        local paused = manual and run.paused
+        local paused = run.paused
         local time = Format.Duration(run.played)
         local tail = count .. "  " .. (paused and (PAUSE .. "Paused " .. time .. "|r") or time)
         local color, close = paused and GREY or "", paused and "|r" or ""
-        local max = WIDTH - 2 * PAD - 6 - (right:GetStringWidth() or 0) - room
+        local max
+        local function over() return (left:GetStringWidth() or 0) > max end
         -- The name gives way: cut it until the line fits, ending with "...". Returns what is left of it.
         local function fit(keep)
             local name, dots = run.name, ""
             local letters = select(2, name:gsub("[^\128-\191]", "")) -- UTF-8: a letter can be several bytes
+            max = WIDTH - 2 * PAD - 6 - (right:GetStringWidth() or 0) - room
             left:SetWidth(0)
             left:SetText(color .. name .. close .. tail)
-            while (left:GetStringWidth() or 0) > max and letters > keep do
+            while over() and letters > keep do
                 name, dots, letters = name:gsub("[^\128-\191][\128-\191]*$", ""), "...", letters - 1
                 left:SetText(color .. name .. dots .. close .. tail)
             end
             return color .. name .. dots .. close
         end
-        local name = fit(paused and COMPACT_NAME or 1)
-        if paused and (left:GetStringWidth() or 0) > max then -- the amber time alone says it too
+        local name = fit(buttons and KEEP_NAME or 1)
+        if paused and over() then -- the amber time alone says it too
             tail = count .. "  " .. PAUSE .. time .. "|r"
+            name = fit(KEEP_NAME)
+        end
+        if over() then -- the big number's unit goes before the rest of the name: "14.8k/hr"
+            right:SetText((rate:gsub(" %a+/hr", "/hr")))
             name = fit(1)
         end
-        if manual then
+        if over() then -- the count and the time are what the line is for
+            right:SetText("")
+            name = fit(1)
+        end
+        if run.kind == "manual" then
             local full = left:GetText()
             left:SetText(name)
             self.nameButton:ClearAllPoints()
@@ -628,11 +656,13 @@ function LW:PlacePlayButton(on)
     arrow:SetPoint("RIGHT", on and play or time, "LEFT", on and -1 or -3, 0)
 end
 
--- Pause (or resume) and stop of the manual run `run`, at the right end of the badge, or of the compact
--- view's line at `y`; and the button over its name, which renames it. Nothing without a run.
+-- Pause (or resume) and stop of `run`, at the right end of the badge, or of the compact view's line at
+-- `y`; and the button over a manual run's name, which renames it. Nothing without a run.
 function LW:PlaceRunButtons(run, y)
     local pause, stop = self.pauseButton, self.stopButton
-    for _, b in ipairs({ pause, stop, self.nameButton }) do b:SetShown(run ~= nil) end
+    pause:SetShown(run ~= nil)
+    stop:SetShown(run ~= nil)
+    self.nameButton:SetShown(run ~= nil and run.kind == "manual")
     if not run then return end
     stop:ClearAllPoints()
     if y then
@@ -655,7 +685,7 @@ function LW:Layout(hasRun, pieces, isPair)
     self:PlacePlayButton(not hasRun)
     y = y - ROW - look.gap
     self.badge:SetShown(hasRun)
-    self:PlaceRunButtons(hasRun and self.run.kind == "manual" and self.run or nil)
+    self:PlaceRunButtons(hasRun and ns.Session.CanPause(self.run) and self.run or nil)
     if hasRun then
         span(self.badge, y - 1, 2)
         y = y - 19
@@ -821,9 +851,9 @@ function LW:MenuItems()
             checked = function() return selected() == c.key end,
             func = function() LW:SetHero(c.key) end }
     end
-    -- A manual run has its own buttons on the window.
+    -- The other runs have their own buttons on the window.
     local run = ns.Session:ActiveRun()
-    if run and run.kind ~= "manual" then
+    if run and not ns.Session.CanPause(run) then
         items[#items + 1] = { text = "Stop run", func = function() ns.slash.run("stop") end }
     end
     items[#items + 1] = { text = "New session", func = function() ns.slash.new() end }

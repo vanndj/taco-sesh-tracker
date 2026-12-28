@@ -707,7 +707,7 @@ for _, name in ipairs({ "idle", "leveling", "run", "pair" }) do
                 end
                 eq(L.time._points[1][1], "TOPRIGHT"); eq(L.time._points[1][2], -want.side); eq(L.time._points[1][3], -want.top)
                 if compact then
-                    eq(L.compactLeft._points[1][2], want.side); eq(L.compactRight._points[1][2], -want.side)
+                    eq(L.compactLeft._points[1][2], want.side); eq(L.compactRight._points[1][2], -want.side - (name == "run" and 36 or 0)) -- its buttons
                     eq(L.compactLeft._points[1][3], -want.top - 14 - want.gap)
                 else
                     eq(L.kills._points[1][2], want.side)

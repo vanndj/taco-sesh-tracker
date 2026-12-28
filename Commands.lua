@@ -107,7 +107,7 @@ local HELP = {
     "/taco live - show or hide the live window",
     "/taco run <name> - start a manual run",
     "/taco run stop - stop the active run",
-    "/taco run pause - pause a manual run: what you earn counts for the session only",
+    "/taco run pause - pause the run: what you earn counts for the session only",
     "/taco run resume - go on with a paused run",
     "/taco new - end the current session and start a new one",
     "/taco minimap - show or hide the minimap button",
@@ -137,8 +137,8 @@ local function pauseRun(pause)
     local run = ns.Session:ActiveRun()
     if not run then
         ns.Print("No run is active.")
-    elseif run.kind ~= "manual" then
-        ns.Print("Only a manual run can be paused.")
+    elseif not ns.Session.CanPause(run) then
+        ns.Print("A battleground run can't be paused.")
     elseif pause then
         if not ns.Session:PauseRun() then return ns.Print("The run is already paused.") end
         ns.Print("Run paused: " .. run.name .. " (" .. ns.Format.Duration(run.played) .. ").")
@@ -166,7 +166,13 @@ ns.slash.run = function(rest)
     end
 end
 
--- Also behind the live window's play button, which names the run after the zone.
+-- The live window's play button: inside a dungeon or raid its own run, anywhere else a manual one of this name.
+function ns.StartRunHere(name)
+    local run = ns.Session:StartHere()
+    if not run then return ns.StartManualRun(name) end
+    ns.Print("Run started: " .. run.name .. ".")
+end
+
 function ns.StartManualRun(name)
     ns.Session:StartRun(name, "manual")
     ns.Print("Run started: " .. name .. ".")

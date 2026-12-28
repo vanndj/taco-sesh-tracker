@@ -20,7 +20,7 @@ local Stats = ns.Stats
 -- within one session it is all or nothing, as its own counters say.
 Z.FIELDS = { "played", "away", "xp", "kills", "deaths", "gold", "farm", "auction", "farmTime", "auctionTime" }
 Z.TRAVEL = "travel"     -- on a flight, or crossing a zone (see `crossed`)
-Z.INSTANCE = "instance" -- inside an instance without a run of its own: an arena, a stopped or a manual run
+Z.INSTANCE = "instance" -- inside an instance without a run of its own: an arena, a stopped, paused or manual run
 Z.UNKNOWN = "unknown"   -- at sea, or the game didn't tell
 Z.RUNS = "runs"         -- in sums: the dungeon, raid and battleground runs
 Z.REST = "rest"         -- in sums: what is in the session, but not in its zones or runs
@@ -255,7 +255,7 @@ function Z.Beyond(rec, less)
     return out
 end
 
--- Whether a run counts for itself, so that nothing of it is in a zone.
+-- Whether a run counts for itself, so that nothing of it is in a zone (while it is paused, nothing is of it).
 function Z.HasOwnRun(run)
     return type(run) == "table" and (run.kind == "dungeon" or run.kind == "raid" or run.kind == "battleground")
 end

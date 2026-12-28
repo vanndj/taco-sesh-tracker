@@ -177,7 +177,7 @@ test("the EasyMenu fallback lists Reset size", function()
 end)
 
 -- New session
-test("the menu starts with New session; only an automatic run has a Stop run item above it", function()
+test("the menu starts with New session; only a battleground run has a Stop run item above it", function()
     local ns = boot()
     local function labels()
         local items = ns.LiveWindow:MenuItems()
@@ -192,7 +192,8 @@ test("the menu starts with New session; only an automatic run has a Stop run ite
     for _, kind in ipairs({ "dungeon", "raid", "battleground" }) do
         ns.Session:StartRun("Somewhere", kind)
         local first, second = labels()
-        eq(first, "Stop run", kind); eq(second, "New session")
+        eq(first, kind == "battleground" and "Stop run" or "New session", kind)
+        if kind == "battleground" then eq(second, "New session") end
     end
     ns.LiveWindow:MenuItems()[1].func()
     eq(ns.Session:ActiveRun(), nil)
@@ -290,12 +291,12 @@ test("compact line in a dungeon shows the run, boss count and rate", function()
     local LW = ns.LiveWindow
     mock.inInstance, mock.instanceType, mock.instanceName, mock.mapID = true, "party", "Zul'Farrak", 209
     FireEvent("PLAYER_ENTERING_WORLD", false, false)
-    ns.Session:Current().played = 3600; ns.Session:Current().stats.xp.kill = 14820
+    ns.Session:ActiveRun().played = 3600; ns.Session:ActiveRun().stats.xp.kill = 14820
     LW:SetCompact(true)
     local L = LW.lines
     local left = plain(L.compactLeft:GetText())
-    ok(left:find("Zul'Farrak", 1, true)); ok(left:find("0/8", 1, true)); ok(left:find("%d+[sm]$"))
-    eq(plain(L.compactRight:GetText()), "14.8k XP/hr")
+    ok(left:find("Zul'Farrak", 1, true)); ok(left:find("0/8", 1, true)); ok(left:find("%d+[smh]$"))
+    eq(plain(L.compactRight:GetText()), "14.8k/hr", "the unit makes room for the name")
     for _, row in ipairs(ns.BossList.rows) do eq(row.frame:IsVisible(), false) end
     eq(LW.badge:IsShown(), false)
     eq(LW.frame._height, 42)

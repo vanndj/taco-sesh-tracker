@@ -167,7 +167,7 @@ local function resultOf(x)
     if match and RESULTS[e.record.result] then return RESULTS[e.record.result] end -- also while still inside
     if D.IsLive(e) then return "In progress" end
     if match or e.kind ~= "run" then return nil end
-    local done, finished = pcall(D.Finished, e)
+    local done, finished = pcall(D.FullClear, e)
     return done and finished and "Full clear" or nil
 end
 

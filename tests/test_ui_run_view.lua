@@ -158,15 +158,16 @@ test("a reload keeps the run's view; a new session ends the run", function()
     eq(text(ns.LiveWindow.lines.repNet), "+80")
 end)
 
-test("entering a dungeon during a manual run goes back to the session; dungeons, raids and battlegrounds show it", function()
-    for _, case in ipairs({ { "The Deadmines", "party" }, { "Molten Core", "raid" }, { "Warsong Gulch", "pvp" } }) do
+test("a dungeon or raid that ends a manual run shows its own numbers, a battleground the session's", function()
+    for _, case in ipairs({ { "The Deadmines", "party", true }, { "Molten Core", "raid", true }, { "Warsong Gulch", "pvp" } }) do
         local ns, L = busy()
         start(ns); earn(ns)
         mock.inInstance, mock.instanceType, mock.instanceName = true, case[2], case[1]
         FireEvent("PLAYER_ENTERING_WORLD")
         ns.LiveWindow:Refresh()
         ok(run(ns).kind ~= "manual", case[1])
-        ok(ns.LiveWindow:Shown() == cur(ns), case[1])
+        ok(ns.LiveWindow:Shown() == (case[3] and run(ns) or cur(ns)), case[1])
+        if case[3] then eq(L.repName:IsShown(), false); eq(text(L.hero), "—"); Tick(60); ns:Fire("LOOT", "[a]", 12, 3); earn(ns, 6); ns:Fire("LOOT", "[a]", -2, 3); ns.LiveWindow:Refresh() end
         eq(text(L.repNet), "+240", case[1]); eq(text(L.loot):gsub("%s", ""), "12", case[1])
     end
 end)

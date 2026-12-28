@@ -18,7 +18,7 @@ local RANKED = {
 local ELSEWHERE = {
     { key = Z.RUNS, text = "Instance runs", tip = { "Dungeon, raid and battleground runs,", "trips outside included if you came back." } },
     { key = Z.TRAVEL, text = "Travel", tip = { "Flights, and zones crossed in under a", "minute without earning anything." } },
-    { key = Z.INSTANCE, text = "Instance, no run", tip = { "Inside an instance without a dungeon, raid", "or battleground run, such as an arena." } },
+    { key = Z.INSTANCE, text = "Instance, no run", tip = { "Inside an instance without a dungeon, raid", "or battleground run: an arena, or while", "a run was paused or after it was stopped." } },
     { key = Z.UNKNOWN, text = "No known zone", tip = { "At sea, or the game didn't say where." } },
     { key = Z.REST, text = "Not recorded", tip = { "Not known by zone: from before zones were", "recorded, or loot priced after its run ended." } },
 }
