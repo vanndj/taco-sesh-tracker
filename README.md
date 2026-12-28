@@ -39,7 +39,7 @@ Every character has its own sessions, also when two share a first name. A new ch
   - **Click the run's name** to rename it: a box under the window has the name filled in (Enter saves, Escape cancels), with your other recent run names below; click one to use it.
   - The same from chat: `/taco run Mageroyal farm`, `/taco run pause`, `/taco run resume` and `/taco run stop`.
 
-  While a manual run is on, paused or not, the live window below the run's line counts only the run: the big number and its rate, the time to level or to a cap, honor, reputation, gold, kills, deaths, loot and notable loot. Right after play it is empty, and while paused its numbers stand still. The bars still show your character's real XP, honor and standing, and the time at the top stays the session's. Stop the run and the window shows the session again, the run included. Dungeon, raid and battleground runs don't change the window: it keeps showing the session.
+  While a manual run is on, paused or not, the live window below the run's line counts only the run: the big number and its rate, the time to level or to a cap, honor, reputation, gold, kills, deaths, loot and notable loot. Right after play it is empty, and while paused the run's gains and rates stand still. The bars, and the time to a level or cap, still go by your character's real XP, honor and standing, and the time at the top stays the session's. Stop the run and the window shows the session again, the run included. Dungeon, raid and battleground runs don't change the window: it keeps showing the session.
 
   Dungeon, raid and battleground runs have no buttons; **Stop run** in the right-click menu ends one.
 

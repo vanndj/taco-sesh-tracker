@@ -144,13 +144,14 @@ test("a battleground earlier in the session leaves the run the notable loot", fu
     eq(text(L.notable), "6 notable") -- the newest run is the manual one
 end)
 
-test("a reload keeps the run's view, and so does a new session", function()
+test("a reload keeps the run's view; a new session ends the run", function()
     local ns = busy()
     start(ns); Tick(600); earn(ns)
     ns = relog(0)
     ns.LiveWindow:Refresh()
     eq(text(ns.LiveWindow.lines.repNet), "+40")
     ns.Session:NewSession()
+    eq(run(ns), nil)
     ns.LiveWindow:Refresh()
     eq(ns.LiveWindow.lines.repName:IsShown(), false)
     Tick(120); earn(ns, 2)
@@ -260,4 +261,40 @@ test("the minimap tooltip stays the session's", function()
     start(ns)
     local after = plain(table.concat(ns.MinimapButton:TooltipLines(), "\n"))
     for _, line in ipairs(before) do ok(after:find(plain(line), 1, true), line) end
+end)
+
+test("the settings dropdown greys what the run has nothing of, as the menu does", function()
+    local ns = busy(20, "honor")
+    start(ns)
+    local greyed
+    for _, init in ipairs(mock.settings.initializers) do
+        if init.customMenuGenerator then
+            local radios = {}
+            local root = {}
+            function root:CreateRadio(label)
+                local radio = { enabled = true }
+                function radio:SetEnabled(on) self.enabled = on end
+                radios[label] = radio
+                return radio
+            end
+            function root:CreateButton() return root end
+            init.customMenuGenerator(nil, root)
+            if radios.Honor then greyed = not radios.Honor.enabled end
+        end
+    end
+    eq(greyed, true)
+    eq(menuChoices(ns).Honor.off, true)
+end)
+
+test("a long run name keeps a line of its own, and one short earlier run is not compared with", function()
+    local ns = busy()
+    past(ns, "The long way round Felwood again", 1)
+    start(ns, "The long way round Felwood again")
+    Tick(30); earn(ns); hover(ns)
+    local tip = ns.LiveTooltip
+    eq(plain(tip.cards.xp.compare:GetText()), "Too short to compare")
+    ok(tip.title._width >= tip.title:GetStringWidth(), "name cut")
+    ns.char.sessions[1].runs[1].played = 30
+    tip:Hide(); hover(ns)
+    eq(plain(tip.cards.xp.compare:GetText()), "")
 end)

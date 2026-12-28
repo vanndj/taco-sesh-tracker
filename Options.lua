@@ -34,7 +34,7 @@ local function live()
 end
 
 local function heroChoices()
-    local list, s = {}, ns.Session:Current()
+    local list, s = {}, ns.LiveWindow:Shown()
     for _, c in ipairs(ns.LiveWindow.HERO_CHOICES) do
         list[#list + 1] = { value = c.key, text = c.text, disabled = not ns.LiveWindow:PinUsable(c.key, s) }
     end

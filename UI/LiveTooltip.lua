@@ -59,7 +59,11 @@ local function rateLine(self, card, tab, faction)
     if D.Amount(e.record.stats, tab, faction) == 0 then return end
     local peers = { e }
     for _, x in ipairs(othersFor(self, q)) do peers[#peers + 1] = x end
-    if run and not D.Usual(peers, q) then return end
+    if run then
+        local rated = false
+        for i = 2, #peers do rated = rated or D.Value(peers[i], q) ~= nil end
+        if not rated then return end
+    end
     if D.IsShort(e, q) then
         card.compare = grey("Too short to compare")
         return
@@ -417,9 +421,18 @@ function T:Draw()
     local y = 14
     local height = math.max(rowHeight(self.title, 18), rowHeight(self.played, ROW))
     local deaths = Format.Deaths(record.stats.deaths)
-    pair(self.title, run and run.name or "Taco Sesh", self.played,
-        "Played " .. Format.Played(record) .. (deaths and ", " .. deaths or ""), PAD, y, INNER, height)
-    y = y + height
+    local title = run and run.name or "Taco Sesh"
+    local played = "Played " .. Format.Played(record) .. (deaths and ", " .. deaths or "")
+    -- A run's name keeps its line when the two don't fit beside each other.
+    if run and W.Fit(self.title, title, 1000) + W.Fit(self.played, played, 1000) + 6 > INNER then
+        put(self.title, title, PAD, y, INNER, height)
+        y = y + height
+        put(self.played, played, PAD, y, INNER, rowHeight(self.played, ROW))
+        y = y + rowHeight(self.played, ROW)
+    else
+        pair(self.title, title, self.played, played, PAD, y, INNER, height)
+        y = y + height
+    end
     height = rowHeight(self.sessionLine, ROW)
     put(self.sessionLine, run and "Session played " .. Format.Played(session) or nil, PAD, y, run and INNER or 0, height)
     y = y + (run and height or 0) + 4
