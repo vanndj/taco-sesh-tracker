@@ -371,10 +371,10 @@ test("a long name gives way to the time and the buttons", function()
             if paused then ns.Session:PauseRun() end
             local LW, L = window(ns)
             if compact then
-                local used = L.compactLeft:GetStringWidth() + 6 + L.compactRight:GetStringWidth() + 32
+                local used = L.compactLeft:GetStringWidth() + 6 + L.compactRight:GetStringWidth() + 36
                 ok(used <= 204, "compact " .. tostring(paused) .. " " .. used)
                 ok(plain(L.compactLeft:GetText()):find("...", 1, true))
-                eq(L.compactRight._points[1][2], -40)
+                eq(L.compactRight._points[1][2], -44)
             else
                 local used = 3 + L.run._width + 4 + L.runTime:GetStringWidth() + 31
                 ok(used <= 208, "full " .. tostring(paused) .. " " .. used)
@@ -396,6 +396,15 @@ test("compact view: play when idle, and the buttons without another line", funct
     ok(plain(LW.lines.compactLeft:GetText()):find("Paused 12m", 1, true), LW.lines.compactLeft:GetText())
     LW.stopButton:Click("LeftButton")
     eq(shown(ns), "play"); eq(LW.lines.compactRight._points[1][2], -8)
+end)
+
+test("compact view: stop stays clear of the size grip in the corner", function()
+    local ns = farm()
+    ns.LiveWindow:SetCompact(true)
+    local LW = window(ns)
+    local p = LW.stopButton._points[1]
+    eq(p[1], "TOPRIGHT")
+    ok(-p[2] >= 14, "the grip reaches 14 from the right edge, stop ends " .. -p[2] .. " from it")
 end)
 
 test("the compact arrow sits left of play, not on it", function()
@@ -535,4 +544,70 @@ test("a long name from the command is not cut by the box", function()
     ok(box.edit._maxLetters >= #name)
     enterKey(box)
     eq(run(ns).name, name)
+end)
+
+---------------------------------------------------------------------------
+-- Names in other alphabets, and clicks that come in twos
+---------------------------------------------------------------------------
+test("a long name of accented or other letters is cut at whole letters in compact view", function()
+    for _, letter in ipairs({ "\195\169", "\208\187", "\230\163\174" }) do
+        local ns = farm("Ab" .. string.rep(letter, 40))
+        ns.LiveWindow:SetCompact(true)
+        for _, paused in ipairs({ false, true }) do
+            if paused then ns.Session:PauseRun() end
+            -- A loop that never ends fails here instead of hanging the run.
+            local L = ns.LiveWindow.lines
+            local set, n = L.compactLeft.SetText, 0
+            L.compactLeft.SetText = function(self, text)
+                n = n + 1
+                ok(n < 500, "the cut never ends")
+                return set(self, text)
+            end
+            ns.LiveWindow:Refresh()
+            L.compactLeft.SetText = set
+            local text = plain(L.compactLeft:GetText())
+            local name = text:match("^(.-)%.%.%.")
+            ok(name, text)
+            eq(name, "Ab" .. string.rep(letter, (#name - 2) / #letter), "whole letters")
+            if paused and text:find("Paused", 1, true) then
+                local letters = select(2, name:gsub("[^\128-\191]", ""))
+                ok(letters >= 6, "kept " .. letters .. " letters: " .. text)
+            end
+        end
+    end
+end)
+
+test("a second click right after a run button does nothing to the window", function()
+    local ns = boot()
+    local LW = window(ns)
+    local toggles = 0
+    ns.History.Toggle = function() toggles = toggles + 1 end
+    local function clickWindow()
+        LW.frame:GetScript("OnMouseDown")(LW.frame)
+        LW.frame:GetScript("OnMouseUp")(LW.frame, "LeftButton")
+    end
+    -- Play, then the compact arrow, which takes its place.
+    LW.playButton:Click("LeftButton")
+    LW.compactButton:Click("LeftButton")
+    eq(TacoSeshDB.settings.live.compact, false)
+    -- Stop, then whatever is under the cursor once the badge is gone.
+    Tick(1)
+    LW.stopButton:Click("LeftButton")
+    clickWindow(); eq(toggles, 0)
+    Tick(1)
+    clickWindow(); eq(toggles, 1)
+    LW.compactButton:Click("LeftButton")
+    eq(TacoSeshDB.settings.live.compact, true)
+end)
+
+test("renaming starts at the front of the name, and its tooltip doesn't come back over the box", function()
+    local ns = farm()
+    local LW = window(ns)
+    local box = rename(ns)
+    eq(box.edit._cursor, 0)
+    box.cancel:Click()
+    LW.nameButton._over = true
+    LW.nameButton:GetScript("OnEnter")(LW.nameButton)
+    LW.nameButton:Click("LeftButton")
+    eq(GameTooltip:IsShown(), false)
 end)

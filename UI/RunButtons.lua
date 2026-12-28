@@ -44,9 +44,11 @@ local function make(LW, tipKey, onClick)
         end
         hideTip(self)
         onClick()
+        LW.runClick = GetTime()
         LW:Refresh()
-        -- Still under the mouse: say what it does now.
-        if self:IsVisible() and self:IsMouseOver() then showTip(self) end
+        -- Still under the mouse: say what it does now. Not over the rename box it just opened.
+        local renaming = LW.nameBox and LW.nameBox:IsShown()
+        if not renaming and self:IsVisible() and self:IsMouseOver() then showTip(self) end
     end)
     LW:PassMouse(b, true)
     -- Its own tooltip instead of the window's.

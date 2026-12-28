@@ -135,6 +135,7 @@ function ResetMock()
     function Frame:HasFocus() return rawget(self, "_focus") == true end
     function Frame:GetText() return self._text end
     -- As in the game, the highlight stays when the focus goes. (0, 0) removes it.
+    function Frame:SetCursorPosition(at) self._cursor = at end
     function Frame:HighlightText(from, to) self._highlighted = not (from == 0 and to == 0) end
     function Frame:SetFormattedText(fmt, ...) self._text = string.format(fmt, ...) end
     function Frame:Enable() self._enabled = true end

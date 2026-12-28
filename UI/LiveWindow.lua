@@ -30,6 +30,8 @@ local NOTABLE_GAP = 6 -- between the loot count and the notable loot
 local BUTTON_SIZE = 14 -- play, pause and stop (UI/RunButtons.lua)
 local PLAY_ROOM = BUTTON_SIZE + 3 -- play, left of the clock
 local RUN_ROOM = 2 * BUTTON_SIZE + 2 -- pause and stop, at the right end of the run's line
+local DOUBLE_CLICK = 0.4 -- seconds after a run button that a second click means nothing to the window
+local GRIP_ROOM = 6 -- the compact view's buttons stay this far left of the side pad, clear of the size grip
 local COMPACT_NAME = 6 -- letters of a paused run's name the compact line keeps before "Paused" goes
 -- The pad left and right of the rows, which a theme's art may widen (see ApplyArt).
 local SIDE = PAD
@@ -550,7 +552,7 @@ function LW:LayoutCompact(hasRun)
     local rate = self:CompactRate(self.session)
     local left, right = L.compactLeft, L.compactRight
     local manual = hasRun and self.run.kind == "manual"
-    local room = manual and RUN_ROOM + 2 or 0 -- the run's buttons, right of the rate
+    local room = manual and RUN_ROOM + GRIP_ROOM or 0 -- the run's buttons, right of the rate
     place(left, y)
     right:ClearAllPoints()
     right:SetPoint("TOPRIGHT", -SIDE - room, y)
@@ -575,10 +577,11 @@ function LW:LayoutCompact(hasRun)
         -- The name gives way: cut it until the line fits, ending with "...". Returns what is left of it.
         local function fit(keep)
             local name, dots = run.name, ""
+            local letters = select(2, name:gsub("[^\128-\191]", "")) -- UTF-8: a letter can be several bytes
             left:SetWidth(0)
             left:SetText(color .. name .. close .. tail)
-            while (left:GetStringWidth() or 0) > max and #name > keep do
-                name, dots = name:gsub("[\128-\191]*[^\128-\191]$", ""), "..."
+            while (left:GetStringWidth() or 0) > max and letters > keep do
+                name, dots, letters = name:gsub("[^\128-\191][\128-\191]*$", ""), "...", letters - 1
                 left:SetText(color .. name .. dots .. close .. tail)
             end
             return color .. name .. dots .. close
@@ -624,7 +627,7 @@ function LW:PlaceRunButtons(run, y)
     if not run then return end
     stop:ClearAllPoints()
     if y then
-        stop:SetPoint("TOPRIGHT", -SIDE + 2, y + 1)
+        stop:SetPoint("TOPRIGHT", -SIDE - GRIP_ROOM, y + 1)
     else
         stop:SetPoint("RIGHT", self.badge, "RIGHT", -1, 0)
     end
@@ -1126,6 +1129,7 @@ function LW:OpenNameBox()
     box:Show()
     ns.LiveTooltip:Hide()
     box.edit:SetFocus()
+    box.edit:SetCursorPosition(0) -- a long name shows from its start
     box.edit:HighlightText()
 end
 
@@ -1228,6 +1232,12 @@ end
 function LW:UpdateHover()
     self:UpdateGrip()
     self:UpdateCompactButton()
+end
+
+-- A run button moves what is under the cursor: play makes way for the compact arrow, and stop
+-- takes the run's line away. The second of a double click must not act on what came there.
+function LW:JustClickedRun()
+    return self.runClick ~= nil and GetTime() - self.runClick < DOUBLE_CLICK
 end
 
 -- Where the cursor was when each child was pressed (see PassMouse and WasDragged).
@@ -1426,7 +1436,11 @@ function LW:Create()
     button.artHighlight:SetBlendMode("ADD")
     button:SetScript("OnClick", function(self, which)
         if LW.WasDragged(self) then return end
-        if which == "RightButton" then LW:OpenMenu(LW.frame) else LW:SetCompact(not settings().compact) end
+        if which == "RightButton" then
+            LW:OpenMenu(LW.frame)
+        elseif not LW:JustClickedRun() then
+            LW:SetCompact(not settings().compact)
+        end
     end)
     LW:PassMouse(button, true)
     button:Hide()
@@ -1445,6 +1459,8 @@ function LW:Create()
         if moved then return end
         if button == "RightButton" then
             LW:OpenMenu(self)
+        elseif LW:JustClickedRun() then
+            return
         elseif LW.bosses and LW.badge:IsShown() and LW.badge:IsMouseOver() then
             -- The badge takes no mouse of its own, so dragging and hovering work on it too.
             settings().bossesFolded = not settings().bossesFolded
