@@ -321,8 +321,11 @@ function B:OnDeadCreature(npc, name, via)
         return
     end
     run = tick()
-    if run and (via == "died" or via == "xp") then knowPast(run, keyOf(boss)) end -- not a body, which may be old
-    if run and add(run, keyOf(boss), boss.name, boss.wing, nil, via) then
+    if not run then return end
+    local key = keyOf(boss)
+    if via == "died" or via == "xp" then knowPast(run, key) end
+    if add(run, key, boss.name, boss.wing, nil, via) then
+        if type(b.past) == "table" and b.past[key] then killOf(b, key).at = nil end -- a body, maybe from the run before
         if boss.wing then setWing(b, boss.wing) end
         ns:Fire("BOSS_CHANGED")
     end

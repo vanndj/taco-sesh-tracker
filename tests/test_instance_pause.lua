@@ -1,7 +1,7 @@
 -- Pause, play and stop in a dungeon or raid: every coin, kill and second counts once, whatever is paused
 -- while the player is in, out, dead or reloading.
 local ANTUSUL, THEKA = 595, 596
-local MAP = { ["Zul'Farrak"] = 209, ["Molten Core"] = 409, Uldaman = 70 }
+local MAP = { ["Hyjal Summit"] = 2981, ["Zul'Farrak"] = 209, ["Molten Core"] = 409, Uldaman = 70 }
 
 local function cur(ns) return ns.Session:Current() end
 local function run(ns) return ns.Session:ActiveRun() end
@@ -472,5 +472,27 @@ test("out for more than half an hour after a stop, the instance is a new one", f
     for _, c in ipairs({ { 1700, false }, { 1900, true } }) do
         local ns = inside(); Tick(300); ns.Session:StopRun(); leave(); Tick(c[1]); FireEvent("ZONE_CHANGED_NEW_AREA"); enter(); clear(ns)
         local r = run(ns); ns.Session:StopRun(); eq(finished(ns, r), c[2], c[1])
+    end
+end)
+
+test("the ghost flag may come after the zone change", function()
+    for _, stopped in ipairs({ true, false }) do
+        local ns = inside(); kill(ANTUSUL)
+        if stopped then ns.Session:StopRun() end
+        FireEvent("PLAYER_DEAD"); mock.dead.player = true; leave()
+        mock.ghost, mock.dead.player = true, nil; FireEvent("PLAYER_ALIVE"); Tick(60); enter()
+        if stopped then eq(run(ns), nil) else eq(run(ns).visit, nil); eq(#runs(ns), 1) end
+    end
+end)
+
+test("a body from the run before a stop is no kill with a time; a death is", function()
+    for _, body in ipairs({ true, false }) do
+        local ns = inside("Hyjal Summit");
+        local bosses = ns.BossData[2981].bosses
+        local function die(b) if b.encounter then kill(b.encounter, b.name) else ns.Bosses:OnDeadCreature(b.npc, nil, "died") end end
+        Tick(100); die(bosses[1]); Tick(100); ns.Session:StopRun(); leave(); Tick(20); enter("Hyjal Summit"); Tick(5)
+        if body then ns.Bosses:OnDeadCreature(bosses[1].npc, nil, "target") else die(bosses[1]) end
+        for i = 2, #bosses do Tick(100); die(bosses[i]) end
+        local r = run(ns); ns.Session:StopRun(); eq(finished(ns, r), not body)
     end
 end)

@@ -281,9 +281,13 @@ function S:CloseOpenInstance()
     if open then open.openInstance, open.openLeft = nil, nil end
 end
 
+-- The ghost flag can come after the zone change, so still being dead counts too.
 local function isGhost()
-    local ghost = UnitIsGhost and UnitIsGhost("player")
-    return not ns.Secret(ghost) and ghost and true or false
+    for _, is in ipairs({ UnitIsGhost or false, UnitIsDead or false }) do
+        local yes = is and is("player")
+        if not ns.Secret(yes) and yes then return true end
+    end
+    return false
 end
 
 local function leaveOpen()
