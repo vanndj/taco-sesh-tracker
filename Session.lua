@@ -258,15 +258,20 @@ local function endOpenMatch(run)
     if run.result == "split" then run.result = "left" end
 end
 
--- The dungeon or raid run that was stopped by hand, in this session or the one before, while its instance
+-- The dungeon or raid run that was stopped by hand, in this session or an earlier one, while its instance
 -- may still be the same: `openInstance` is "inside" until the player has been out of it, then "left".
-function S:OpenInstance()
-    for _, session in ipairs({ self:Current(), ns.char.sessions[1] }) do
-        local list = type(session) == "table" and type(session.runs) == "table" and session.runs or {}
-        for i = #list, 1, -1 do
-            if type(list[i]) == "table" and list[i].openInstance then return list[i] end
-        end
+local function openIn(session)
+    local list = type(session) == "table" and type(session.runs) == "table" and session.runs or {}
+    for i = #list, 1, -1 do
+        if type(list[i]) == "table" and list[i].openInstance then return list[i] end
     end
+end
+function S:OpenInstance()
+    local open = openIn(self:Current())
+    for _, session in ipairs(ns.char.sessions) do
+        open = open or openIn(session)
+    end
+    return open
 end
 
 function S:CloseOpenInstance()
@@ -305,7 +310,7 @@ function S:Close(session, stopTime)
     ns:Fire("SESSION_CHANGED", nil)
 end
 
--- Inside an instance the new session gets its own run at once.
+-- Inside an instance the new session gets its own run at once, unless the player stopped theirs there.
 function S:NewSession()
     local s = self:Current()
     local old
@@ -824,6 +829,9 @@ function S:CheckInstance(reason)
                 ns:Fire("RUN_CHANGED", run)
             end
         else
+            -- Stopped by hand here: it stays that way, or as the manual run started since, until they play or go out.
+            local open = self:OpenInstance()
+            if open and open.openInstance == "inside" and open.name == instanceName() then return end
             if isBattleground(run) then self:LeftMatch(run) end
             self:StartInstanceRun(instanceType)
         end

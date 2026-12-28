@@ -168,7 +168,7 @@ test("a run that joined midway has the earlier kills without times, and is no fu
     end
 end)
 
-test("so are the runs a reload, a new session or a manual run in between lead to", function()
+test("so is one played after a reload, a new session or a manual run in between", function()
     for i, way in ipairs({
         function(ns) ns.Session:StopRun(); return relog(0) end,
         function(ns) ns.Session:StopRun(); return relog(300) end,
@@ -179,6 +179,7 @@ test("so are the runs a reload, a new session or a manual run in between lead to
     }) do
         local ns = inside()
         Tick(300); ns = way(ns)
+        if not run(ns) then ns.Session:StartHere() end
         eq(run(ns).kind, "dungeon", "way " .. i); clear(ns)
         local r = run(ns); ns.Session:StopRun()
         eq(finished(ns, r), false, "way " .. i); eq(result(ns, r), "", "way " .. i)
@@ -311,4 +312,107 @@ test("the tooltip is about the dungeon run, against earlier runs of the place, a
     ns.Session:PauseRun(); ns.LiveTooltip:Refresh(); tip = tipText(ns)
     ok(tip:find("Run paused. Click its name to hide its bosses", 1, true), tip)
     leave(); ns.LiveTooltip:Refresh(); tip = tipText(ns); ok(tip:find("Run paused$"), tip)
+end)
+
+---------------------------------------------------------------------------
+-- Farming an instance over and over
+---------------------------------------------------------------------------
+-- Coin, and an item worth half as much.
+local function loot(ns, copper)
+    ns:Fire("GOLD", "loot", copper); ns:Fire("LOOT", "[Pelt]", 1, 3); ns:Fire("LOOT_VALUE", copper / 2, ns.Session:Sets())
+end
+local GOLD = { tab = "gold", perHour = true, scope = "runs" }
+local function runEntries(ns)
+    local out, all = {}, ns.HistoryData.Entries(ns.char, true)
+    for _, e in ipairs(all) do if e.kind == "run" then out[#out + 1] = e end end
+    return out, all
+end
+
+test("stop and play over and over in one instance: each is its own run, next to the automatic ones", function()
+    local ns = inside() -- an automatic one
+    Tick(600); loot(ns, 1000)
+    for i = 2, 4 do
+        ns.Session:StopRun(); Tick(30); loot(ns, 7) -- between runs: the session's
+        ns.Session:StartHere(); Tick(600 * i); loot(ns, 1000 * i); ns.Session:Tick()
+    end
+    ns.Session:StopRun(); leave(); reset(); enter(); Tick(600); loot(ns, 5000); ns.Session:StopRun()
+    local want, total = { 1000, 2000, 3000, 4000, 5000 }, 0
+    eq(#runs(ns), 5)
+    for i, r in ipairs(runs(ns)) do
+        eq(r.stats.gold.loot, want[i]); eq(ns.Stats.FarmValue(r.stats), want[i] * 1.5); eq(r.stats.loot.count, 1); eq(r.played, ({ 600, 1200, 1800, 2400, 600 })[i]); eq(r.kind, "dungeon")
+        total = total + r.stats.gold.loot
+    end
+    eq(cur(ns).stats.gold.loot, total + 3 * 7)
+    local list, all = runEntries(ns)
+    eq(#ns.HistoryData.Peers(all, list[1], GOLD), 5)
+    eq(ns.HistoryData.PlaceSummary(all, list[3]).runs, 5)
+    for _, e in ipairs(list) do eq(ns.HistoryData.PlaceName(e), ns.HistoryData.PlaceName(list[1])) end
+end)
+
+test("partial and paused runs count in the gold per hour, with the pause left out of their clock", function()
+    local ns = inside()
+    Tick(1200); loot(ns, 12000); ns.Session:StopRun() -- 36000 an hour, nothing killed
+    ns.Session:StartHere(); Tick(600); ns.Session:PauseRun(); Tick(3000); loot(ns, 999); ns.Session:ResumeRun(); Tick(600); loot(ns, 24000)
+    ns.Session:StopRun() -- 72000 an hour, joined midway and paused
+    local list, all = runEntries(ns)
+    local D, a, b = ns.HistoryData, list[1], list[2]
+    if a.record.wasPaused then a, b = b, a end
+    eq(b.record.partial, true); eq(b.record.wasPaused, true); eq(b.record.played, 1200)
+    eq(D.Value(a, GOLD), 36000); eq(D.Value(b, GOLD), 72000)
+    local peers = D.Peers(all, a, GOLD)
+    eq(#peers, 2); eq((D.Usual(peers, GOLD)), 54000)
+    ok(D.Rank(b, GOLD, peers):find("^Your best of 2 "), D.Rank(b, GOLD, peers))
+    eq(D.PlaceSummary(all, a).timed, 0)
+end)
+
+test("a stopped run stays stopped inside, through reloads, relogs and zone events, until the player has been out", function()
+    for i, stay in ipairs({
+        function() return relog(0) end,
+        function() return relog(300) end,
+        function(ns) FireEvent("ZONE_CHANGED_NEW_AREA"); return ns end,
+        function() return relog(0) end,
+        function(ns) ns.Session:NewSession(); ns.Session:NewSession(); ns.Session:CheckInstance(); return ns end,
+    }) do
+        local ns = inside()
+        Tick(300); loot(ns, 100); ns.Session:StopRun(); Tick(10)
+        ns = stay(ns); FireEvent("PLAYER_ENTERING_WORLD", false, true); Tick(50); loot(ns, 9)
+        ns = stay(ns); Tick(50); ns.Session:Tick()
+        eq(run(ns), nil, "way " .. i)
+        leave(); Tick(5); enter()
+        eq(run(ns) and run(ns).kind, "dungeon", "way " .. i); eq(run(ns).played, 0)
+    end
+    -- Offline for long is a new session, with its own run.
+    local ns = inside(); Tick(300); ns.Session:StopRun(); ns = relog(3600)
+    eq(run(ns).kind, "dungeon")
+    -- Another dungeon isn't the stopped one.
+    ns = inside(); Tick(300); ns.Session:StopRun(); enter("Uldaman"); eq(run(ns).name, "Uldaman")
+end)
+
+test("a manual run started inside goes on through a reload and zone events", function()
+    local ns = inside()
+    Tick(300); say("run Herbs"); Tick(20); FireEvent("ZONE_CHANGED_NEW_AREA"); ns = relog(0); Tick(20); ns.Session:Tick()
+    eq(run(ns).name, "Herbs"); eq(run(ns).played, 40)
+end)
+
+test("the farm loop: out, reset, in; each run has its own gold and the card starts from zero", function()
+    for i, way in ipairs({
+        function() leave(); Tick(60); reset(); Tick(20); enter() end,
+        function(ns) ns.Session:StopRun(); Tick(10); leave(); Tick(50); reset(); Tick(20); enter() end,
+        function(ns) leave(); Tick(60); ns.Session:StopRun(); reset(); Tick(20); enter() end,
+        function(ns) leave(); Tick(60); ns.Session:StopRun(); Tick(20); reset(); enter() end,
+        function() leave(); Tick(60); enter(); reset() end, -- the message comes late
+        function(ns) ns.Session:PauseRun(); leave(); Tick(60); reset(); enter() end,
+    }) do
+        local ns = inside()
+        for n = 1, 3 do
+            Tick(900); kill(ANTUSUL); loot(ns, 1000 * n); ns.Session:Tick()
+            way(ns)
+            eq(#runs(ns), n + 1, "way " .. i)
+            local r = run(ns)
+            eq(r.played, 0, "way " .. i); eq(r.stats.gold.loot, 0); eq(r.paused, nil); eq(ns.Bosses:List(r).killed, 0)
+            ns.LiveWindow:Refresh()
+        end
+        for n = 1, 3 do eq(runs(ns)[n].played, 900, "way " .. i); eq(runs(ns)[n].stats.gold.loot, 1000 * n) end
+        clear(ns); local r = run(ns); ns.Session:StopRun(); eq(finished(ns, r), true, "way " .. i)
+    end
 end)
