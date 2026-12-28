@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.1 - 2026-12-28
 
 ### Changed
 - **The live window shows a manual run's own numbers** while the run is on: rates, honor, reputation, gold, kills, deaths, loot and notable loot start from zero when you press play, and the run's gains and rates stand still while paused. Time to level and to cap go by the run's rate. The time at the top stays the session's, and stopping the run brings the session's numbers back. Dungeon, raid and battleground runs are as before.
