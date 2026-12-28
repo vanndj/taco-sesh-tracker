@@ -1,4 +1,5 @@
--- Taco Sesh Tracker: the live window's hover tooltip. One card for each stat earned this session,
+-- Taco Sesh Tracker: the live window's hover tooltip. One card for each stat earned this session, or
+-- in the manual run that is on,
 -- with its rate, how that compares with your usual, its goal and where it came from.
 --
 -- Each card is first described as a table (name, total, rate, ..., lines) and then drawn into
@@ -47,19 +48,23 @@ local function othersFor(self, q)
     return others
 end
 
--- The rate line: this session per hour, and how that compares with the usual.
+-- The rate line: this session or run per hour, and how that compares with the usual. A run is held
+-- against the runs of its name, and says nothing while there are none to hold it against.
 local function rateLine(self, card, tab, faction)
-    local e, q = self.entry, { tab = tab, faction = faction, perHour = true, scope = "sessions" }
+    local e = self.entry
+    local run = e.kind == "run"
+    local q = { tab = tab, faction = faction, perHour = true, scope = run and "runs" or "sessions" }
     local value = D.Value(e, q)
     card.rate = value and (D.Full(tab, value, COIN) .. grey("/hr")) or Format.NONE
     if D.Amount(e.record.stats, tab, faction) == 0 then return end
+    local peers = { e }
+    for _, x in ipairs(othersFor(self, q)) do peers[#peers + 1] = x end
+    if run and not D.Usual(peers, q) then return end
     if D.IsShort(e, q) then
         card.compare = grey("Too short to compare")
         return
     end
-    local peers = { e }
-    for _, x in ipairs(othersFor(self, q)) do peers[#peers + 1] = x end
-    card.compare = D.Compare(e, q, peers)
+    card.compare = D.Compare(e, q, peers, true) -- the title names the run
 end
 
 -- A line with `stack` set puts its amount and rate under its name when they don't fit beside it.
@@ -259,6 +264,7 @@ function T:Create()
     end
     self.title = W.Text(f, "title", "text.liveTipTitle")
     self.played = W.Text(f, "body", "text.muted", "RIGHT")
+    self.sessionLine = W.Text(f, "body", "text.muted")
     self.empty = W.Text(f, "body", "text.body")
     self.hint = W.Text(f, "body", "text.muted")
     self.footer = W.Text(f, "small", "text.muted")
@@ -397,21 +403,31 @@ end
 function T:Draw()
     local session = ns.Session and ns.Session:Current()
     if not session then return false end
-    if not self.entry or self.entry.record ~= session then
-        self.entries, self.peers = D.Entries(ns.char, true), {}
-        self.entry = self.entries[1]
+    -- What the window shows: the session, or the manual run that is on.
+    local record = ns.LiveWindow:Shown(session)
+    local run = record ~= session and record or nil
+    -- A rename changes which runs it is compared with.
+    if not self.entry or self.entry.record ~= record or self.entryName ~= record.name then
+        self.entries, self.peers, self.entryName = D.Entries(ns.char, true), {}, record.name
+        for _, e in ipairs(self.entries) do
+            if e.record == record then self.entry = e break end
+        end
     end
 
     local y = 14
     local height = math.max(rowHeight(self.title, 18), rowHeight(self.played, ROW))
-    local deaths = Format.Deaths(session.stats.deaths)
-    pair(self.title, "Taco Sesh", self.played, "Played " .. Format.Played(session) .. (deaths and ", " .. deaths or ""), PAD, y, INNER, height)
-    y = y + height + 4
+    local deaths = Format.Deaths(record.stats.deaths)
+    pair(self.title, run and run.name or "Taco Sesh", self.played,
+        "Played " .. Format.Played(record) .. (deaths and ", " .. deaths or ""), PAD, y, INNER, height)
+    y = y + height
+    height = rowHeight(self.sessionLine, ROW)
+    put(self.sessionLine, run and "Session played " .. Format.Played(session) or nil, PAD, y, run and INNER or 0, height)
+    y = y + (run and height or 0) + 4
 
     local shown = 0
     for _, key in ipairs(KEYS) do
         local card = self.cards[key]
-        local data = CARDS[key](self, session.stats, Stats.Active(session))
+        local data = CARDS[key](self, record.stats, Stats.Active(record))
         card.frame:SetShown(data ~= nil)
         if data then
             y = y + drawCard(card, data, y) + CARD_GAP
@@ -462,5 +478,5 @@ ns:On("THEME_CHANGED", function() T:Refresh() end)
 function T:Hide()
     if not self.frame then return end
     self.frame:Hide()
-    self.entry, self.entries, self.peers = nil, nil, nil
+    self.entry, self.entries, self.peers, self.entryName = nil, nil, nil, nil
 end

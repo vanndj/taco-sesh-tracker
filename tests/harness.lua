@@ -124,6 +124,8 @@ function tipText(ns)
     local tip = ns.LiveTooltip
     if not (tip.frame and tip.frame:IsShown()) then return "" end
     local out = { joined(tip.title, tip.played) }
+    local session = joined(tip.sessionLine)
+    if session ~= "" then out[#out + 1] = session end
     for _, key in ipairs(tipCards(ns)) do out[#out + 1] = tipCard(ns, key) end
     out[#out + 1] = joined(tip.empty)
     out[#out + 1] = joined(tip.hint)

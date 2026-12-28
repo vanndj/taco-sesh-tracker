@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **The live window shows a manual run's own numbers** while the run is on: the rates, time to level and to cap, honor, reputation, gold, kills, deaths, loot and notable loot start from zero when you press play and stand still while paused. The time at the top stays the session's, and stopping the run brings the session's numbers back. Dungeon, raid and battleground runs are as before.
+- **The tooltip follows**: during a manual run it is titled with the run's name, shows the run's cards with the session's time on a line under the title, and compares the run with your earlier runs of the same name.
+
 ## 0.25.0 - 2026-12-28
 
 ### Added

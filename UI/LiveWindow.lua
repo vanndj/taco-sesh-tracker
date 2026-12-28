@@ -63,7 +63,15 @@ end
 ---------------------------------------------------------------------------
 -- Values
 ---------------------------------------------------------------------------
--- Whether a Big number choice has something to show in session `s`. The menu greys the rest.
+-- The record the window's numbers are about: the manual run while one is on, paused or not, and
+-- otherwise the session `s` (the current one when left out).
+function LW:Shown(s)
+    local run = ns.Session:ActiveRun()
+    if run and run.kind == "manual" then return run end
+    return s or ns.Session:Current()
+end
+
+-- Whether a Big number choice has something to show in `s`, a session or a run. The menu greys the rest.
 function LW:PinUsable(key, s)
     if key == "xp" then return not (ns.Attribution and ns.Attribution:IsMaxLevel()) end
     if not s and (key == "honor" or key == "rep" or key == "farm") then return false end
@@ -300,7 +308,7 @@ end
 -- The last text of the bottom row: how the matches went while the newest run is a battleground, at
 -- the right end, otherwise the notable loot, after the loot count. Layout places it.
 local function setNotable(s, L)
-    local newest = s.runs[#s.runs]
+    local newest = s.runs and s.runs[#s.runs] -- a manual run has none
     local matches = newest and newest.kind == "battleground" and Stats.Matches(s.runs)
     LW.notableBesideLoot = not matches or matches.played == 0
     if LW.notableBesideLoot then
@@ -345,6 +353,7 @@ function LW:SetTexts(s)
     local L = self.lines
     L.header:SetText("Taco Sesh")
     setTime(s, L)
+    s = self:Shown(s) -- the clock is the session's; all below it may be a manual run's
 
     local hero, pinned = self:HeroStat(s)
     local faction = pairFaction(hero)
@@ -549,7 +558,7 @@ function LW:LayoutCompact(hasRun)
     Theme:Skin(self.frame, "divider", nil, self.dividerPlain, self.divider)
     self.visibleRows = {}
 
-    local rate = self:CompactRate(self.session)
+    local rate = self:CompactRate(self:Shown())
     local left, right = L.compactLeft, L.compactRight
     local manual = hasRun and self.run.kind == "manual"
     local room = manual and RUN_ROOM + GRIP_ROOM or 0 -- the run's buttons, right of the rate
@@ -708,7 +717,7 @@ function LW:Refresh()
     if not s then return end
     local pieces, isPair = self:SetTexts(s)
     local run = ns.Session:ActiveRun()
-    self.run, self.session = run, s
+    self.run = run
     self.bosses = run and ns.Bosses:List(run) or nil -- nil: no list to show
     if run then self:SetBadge(run, self.bosses) end
     self:Layout(run ~= nil, pieces, isPair)
@@ -798,7 +807,7 @@ end
 function LW:MenuItems()
     local items = {}
     local choices = {}
-    local s = ns.Session:Current()
+    local s = self:Shown()
     -- Read once, so a choice can't turn selected while it is greyed in an open menu.
     local usable = {}
     for _, c in ipairs(LW.HERO_CHOICES) do usable[c.key] = LW:PinUsable(c.key, s) end

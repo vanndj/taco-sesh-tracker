@@ -866,11 +866,12 @@ function D.Usual(peers, q)
 end
 
 -- "82% above usual", or for a run "82% above your usual Deadmines"; why there is no
--- percentage; nil when one would mean nothing.
-function D.Compare(e, q, peers)
+-- percentage; nil when one would mean nothing. `unnamed` words a run like a session, for where its
+-- name is already shown.
+function D.Compare(e, q, peers, unnamed)
     if D.IsShort(e, q) then return GREY .. under10(e) .. ", too short to compare|r" end
     local usual, v = D.Usual(peers, q), Value(e, q)
-    local run = e.kind == "run"
+    local run = e.kind == "run" and not unnamed
     if not usual then
         if not run then return GREY .. "The only session with " .. D.EarnedWord(q) .. "|r" end
         return GREY .. "No other " .. D.PlaceName(e) .. " run with " .. TEXT[q.tab].earned .. " yet|r"

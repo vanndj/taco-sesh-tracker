@@ -68,7 +68,7 @@ test("the badge and the bottom row show how matches went", function()
     leave(); Tick(30); eq(text(live(ns).notable), "1 won") -- between two matches
     enterBG(); Tick(60); eq(live(ns).runCount:IsShown(), false); finish(1)
     eq(text(live(ns).runCount), "Lost"); eq(text(L.notable), "1 won 1 lost")
-    leave(); ns.Session:StartRun("Farm"); eq(text(live(ns).notable), "1 notable")
+    leave(); ns.Session:StartRun("Farm"); eq(text(live(ns).notable), "") -- the manual run's own, none yet
 end)
 
 test("a long record is shortened when the row is full", function()

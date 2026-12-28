@@ -80,7 +80,7 @@ Options:Add({ key = "hero", type = "dropdown", name = "Big number", default = "a
     -- A pin with nothing to show counts as Automatic, as in the menu.
     get = function()
         local pin = live().hero
-        return ns.LiveWindow:PinUsable(pin, ns.Session:Current()) and pin or "auto"
+        return ns.LiveWindow:PinUsable(pin, ns.LiveWindow:Shown()) and pin or "auto"
     end,
     set = function(key) ns.LiveWindow:SetHero(key) end })
 Options:Add({ key = "minimap", type = "checkbox", name = "Show the minimap button", default = true,
@@ -266,6 +266,7 @@ ns:On("SETTING_CHANGED", refresh)
 ns:On("THEME_CHANGED", function() refresh("theme") end)
 -- What a pin can show starts over. A closed session fires this with none, just before the next one.
 ns:On("SESSION_CHANGED", function(s) if s then refresh("hero") end end)
+ns:On("RUN_CHANGED", function() refresh("hero") end)
 
 ---------------------------------------------------------------------------
 -- Key bindings (Bindings.xml, which the client loads by its name)
