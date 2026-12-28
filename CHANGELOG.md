@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.0 - 2026-12-28
 
 ### Added
 - **Play, pause and stop for manual runs** on the live window. Play, left of the session time, starts a run at once, named after the zone you are in. The run's line has pause and stop.
@@ -9,6 +9,9 @@
 
 ### Changed
 - **Start manual run** left the right-click menu: use the play button, or `/taco run <name>`. **Stop run** is in the menu only during a dungeon, raid or battleground run.
+
+### Fixed
+- The compact view could freeze the game during a run whose name was too long for the line and ended in an accented or non-Latin letter.
 
 ## 0.24.5 - 2026-12-26
 
