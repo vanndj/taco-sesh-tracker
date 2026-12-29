@@ -490,6 +490,12 @@ function D.EarnedText(q, n)
     return (q.tab == "jumps" and "had " or "earned ") .. D.EarnedWord(q)
 end
 
+-- The records a rate or an average is over: "that earned honor", "with a farm value above 0".
+function D.ThatEarned(q)
+    local have = TEXT[Stat(q)].have
+    return have and "with " .. have .. " above 0" or "that " .. D.EarnedText(q)
+end
+
 -- "7 of 29 earned honor", when some have no bar.
 function D.EarnedNote(q, total, earned)
     if earned == 0 or earned == total then return nil end
@@ -979,7 +985,7 @@ function D.UsualLines(e, q, peers)
     local usual, n = D.Usual(peers, q)
     return {
         whose(e, true) .. " usual: " .. D.Full(Stat(q), usual) .. (q.perHour and " an hour." or "."),
-        "The average of the " .. n .. " " .. noun(e) .. " that " .. D.EarnedText(q) .. "."
+        "The average of the " .. n .. " " .. noun(e) .. " " .. D.ThatEarned(q) .. "."
             .. (q.perHour and " Longer ones count for more." or "") .. " The rest don't pull it down.",
     }
 end

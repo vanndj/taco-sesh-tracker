@@ -72,13 +72,16 @@ end
 
 -- count: records; known: how many of them recorded the stat, 0 included; earned: how many have any of it; all: their amount; sum, time: the amount and active
 -- time of those with a rate of their own (HistoryData.Usual leaves out the others too). carried: by character, whether
--- the part of a match still waiting for its end earned the stat; last: whether the match before did.
-local function newTally() return { count = 0, known = 0, earned = 0, all = 0, sum = 0, time = 0, rated = 0, carried = {}, last = {} } end
+-- the part of a match still waiting for its end earned the stat; last: whether the match before did. carriedKnown and
+-- lastKnown: the same for having recorded it.
+local function newTally() return { count = 0, known = 0, earned = 0, all = 0, sum = 0, time = 0, rated = 0, carried = {}, last = {}, carriedKnown = {}, lastKnown = {} } end
 
 local function copyTally(t)
-    local c = { count = t.count, known = t.known, earned = t.earned, all = t.all, sum = t.sum, time = t.time, rated = t.rated, carried = {}, last = {} }
-    for k, v in pairs(t.carried) do c.carried[k] = v end
-    for k, v in pairs(t.last) do c.last[k] = v end
+    local c = { count = t.count, known = t.known, earned = t.earned, all = t.all, sum = t.sum, time = t.time, rated = t.rated }
+    for _, field in ipairs({ "carried", "last", "carriedKnown", "lastKnown" }) do
+        c[field] = {}
+        for k, v in pairs(t[field]) do c[field][k] = v end
+    end
     return c
 end
 
@@ -100,14 +103,17 @@ local function take(t, e, stat, faction)
         if r.result == "split" then
             if r.partial and before == nil and last ~= nil then -- what came after the end of the one before
                 if n ~= 0 and not last then t.earned, t.last[char] = t.earned + 1, true end
+                if known and not t.lastKnown[char] then t.known, t.lastKnown[char] = t.known + 1, true end
             else
                 t.carried[char] = before or n ~= 0
+                t.carriedKnown[char] = t.carriedKnown[char] or known
             end
             return
         end
-        t.carried[char] = nil
+        known = known or t.carriedKnown[char] == true
+        t.carried[char], t.carriedKnown[char] = nil, nil
         if before then n = 1 end
-        t.last[char] = n ~= 0
+        t.last[char], t.lastKnown[char] = n ~= 0, known
     end
     t.count, t.known = t.count + 1, t.known + (known and 1 or 0)
     if n ~= 0 then t.earned = t.earned + 1 end
@@ -116,8 +122,10 @@ end
 -- A copy to read, where a match whose end isn't in the view, such as one played past midnight, counts too.
 local function settled(t)
     local c = copyTally(t)
-    for _, earned in pairs(t.carried) do c.count, c.known, c.earned = c.count + 1, c.known + 1, c.earned + (earned and 1 or 0) end
-    c.carried = {}
+    for char, earned in pairs(t.carried) do
+        c.count, c.known, c.earned = c.count + 1, c.known + (t.carriedKnown[char] and 1 or 0), c.earned + (earned and 1 or 0)
+    end
+    c.carried, c.carriedKnown = {}, {}
     return c
 end
 
@@ -220,8 +228,8 @@ local function noneOf(sub, q)
     return name and name .. " reputation" or D.TEXT[Stat(q)].none
 end
 
--- "that earned it", or for a farm value "that have a farm value", after a number of records.
-local function thatHave(stat) return "that " .. (D.TEXT[stat].have and "have " .. D.TEXT[stat].have or "earned it") end
+-- "that earned it", or "with a farm value above 0", after a number of records.
+local function thatHave(stat) return D.TEXT[stat].have and "with " .. D.TEXT[stat].have .. " above 0" or "that earned it" end
 
 -- What the gold tab can measure in a view, for bars of `scope`: gold earned and farm value, and farm value at auction prices
 -- when something in it recorded that and the setting shows it.
@@ -709,7 +717,7 @@ function S.Breakdown(sub, q, maxLevel, lifetime)
     -- What the rates of a range leave out.
     local function over(own, about)
         if range and own.count > 0 and own.count < own.of then
-            note("Rates are over the " .. Format.Number(own.count) .. " of " .. plural(own.of, sub.unit) .. " that " .. D.EarnedText(about, own.count) .. ".")
+            note("Rates are over the " .. Format.Number(own.count) .. " of " .. plural(own.of, sub.unit) .. " " .. D.ThatEarned(about) .. ".")
         end
     end
     local function basis()

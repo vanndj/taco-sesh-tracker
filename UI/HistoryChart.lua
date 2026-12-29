@@ -164,7 +164,7 @@ local function usualTip()
     return {
         (owner or "Your") .. " usual" .. place .. ": " .. D.Full(D.Stat(q), C.usualValue) .. (q.perHour and " an hour" or ""),
         "The average of all " .. (owner or "your") .. " " .. (q.scope == "runs" and "runs of that place" or "sessions")
-            .. " that " .. D.EarnedText(q) .. ", whatever days you picked." .. (q.perHour and " Longer ones count for more." or ""),
+            .. " " .. D.ThatEarned(q) .. ", whatever days you picked." .. (q.perHour and " Longer ones count for more." or ""),
     }
 end
 

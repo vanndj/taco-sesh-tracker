@@ -90,9 +90,9 @@ end)
 test("the tab, the number, the usual, Best and the rank go by the measure; an unrecorded run is no part of it", function()
     local _, H = open(MIXED)
     H:SetWhat("manual", { kind = "manual", name = "Farming" })
-    eq(text(H.tabs.gold.value), "30g/hr"); has(hover(H.tabs.gold), "2 of 3 runs that have a farm value")
+    eq(text(H.tabs.gold.value), "30g/hr"); has(hover(H.tabs.gold), "2 of 3 runs with a farm value above 0")
     local r = record(H); has(r, "30\nfarm / hr"); has(r, "60 in total in 2 of 3"); has(r, "34 gold earned"); has(r, ", 40g/hr")
-    eq(H.chart.usualValue, 300000); has(hover(H.chart.usual), "have a farm value")
+    eq(H.chart.usualValue, 300000); has(hover(H.chart.usual), "with a farm value above 0")
     H:SetGold("gold"); r = record(H)
     has(r, "11 33\nearned / hr"); has(r, ", 30g/hr"); eq(math.floor(H.chart.usualValue), 113333)
     H:SetGold("farm"); eq(H.chart.usualValue, 300000); has(record(H), ", 40g/hr") -- never the other's
@@ -224,6 +224,24 @@ test("recorded zeros are not called unrecorded, nor is a time without runs", fun
     eq(text(H.chart.heading), "2 runs in these sessions"); eq(text(H.chart.empty), "No farm value above 0 in these 2 runs")
     ns, H = open({}, function(n) n.char.sessions[1] = session(n, 20, MIXED[1]) end)
     H:SetRange("week"); H:SetWhat("manual"); eq(text(H.tabs.gold.value), "none")
+end)
+
+test("a match split over two runs counts once, as recorded when either part was", function()
+    local function match(parts)
+        local _, H = open({ {} }, function(ns)
+            local s = ns.char.sessions[1]; s.runs = {}
+            for i, p in ipairs(parts) do
+                local r = session(ns, 1, { items = p.items, auction = p.auction, place = "Warsong Gulch" }).runs[1]
+                r.kind, r.result, r.partial = "battleground", p.result, i > 1 or nil
+                r.start = r.start + i * 3600; s.runs[i] = r
+            end
+        end)
+        H:SetWhat("battleground"); return H
+    end
+    local H = match({ { items = 90000, result = "split" }, { items = false, result = "win" } })
+    eq(text(H.chart.heading), "1 run"); eq(bars(H), 1)
+    H = match({ { items = false, result = "split" } })
+    eq(text(H.chart.heading), "0 of 1 run have a farm value"); eq(text(H.chart.empty), "This run doesn't have a farm value"); eq(text(H.tabs.gold.value), "not recorded")
 end)
 
 test("auction prices of a session alone are not offered for its runs", function()
