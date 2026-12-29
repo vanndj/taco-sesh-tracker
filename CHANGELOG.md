@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.0 - 2026-12-28
 
 ### Added
 - **Farm value leads the live window** in a manual, dungeon or raid run at max level: farm value per hour, its total, and below it the coin and items it is made of. Quest gold counts on the coin side. While leveling, outside a run and in battlegrounds nothing changes, and a pinned stat still wins.
