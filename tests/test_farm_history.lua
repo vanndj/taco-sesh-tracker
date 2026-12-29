@@ -119,7 +119,7 @@ end)
 test("the breakdown puts the measure first and its parts add up", function()
     local _, H = open({ { coin = 10000, quest = 20000, vendor = 50000, items = 370000 } })
     H:SelectEntry(H.view.runs[1])
-    has(listText(H.breakdown), "Farm value | 40\nItems (vendor) | 37 | 37/hr\nQuests | 2 | 2/hr\nLooted coin | 1 | 1/hr\nGold earned | 8\nVendor | 63% | 5 | 5/hr")
+    has(listText(H.breakdown), "Farm value | 40\nItems (vendor) | 37 | 37g/hr\nQuests | 2 | 2g/hr\nLooted coin | 1 | 1g/hr\nGold earned | 8\nVendor | 63% | 5 | 5/hr")
     H:SetGold("gold")
     local rows = listText(H.breakdown); ok(rows:find("^Earned | 8\n"), rows); has(rows, "Farm value | 40\nItems (vendor) | 37 | 37/hr")
 end)
@@ -202,7 +202,7 @@ test("all characters: the measure and each one's own usual", function()
     local ns, H = open(MIXED, function(ns)
         ns.db.characters["Alt-X"] = { name = "Alt", class = "MAGE", level = 60, sessions = { session(ns, 1, { items = 100000 }), session(ns, 2, { items = 300000 }) } }
     end)
-    H:SetCharacter("*"); H:SetGold("farm"); eq(bars(H), 4); eq(text(H.chart.heading), "4 of 6 sessions have a farm value")
+    H:SetCharacter("*"); H:SetGold("farm"); eq(bars(H), 4); eq(text(H.chart.heading), "5 of 6 sessions have a farm value")
     eq(text(H.tabs.gold.value), "25g/hr")
     for _, e in ipairs(H.view.sessions) do
         if e.char == "Alt-X" then eq(ns.HistorySubject.UsualOf(H.view, e, H.q), 200000) end
@@ -215,6 +215,20 @@ test("going from a session to its runs opens the first one with a farm value", f
         table.insert(s.runs, 1, r)
     end)
     H:Select(2); H:SetScope("runs"); eq(H.selected.record.stats.lootValue, 90000)
+end)
+
+test("recorded zeros are not called unrecorded, nor is a time without runs", function()
+    local _, H = open({ { coin = 0, items = 0 }, MIXED[3], MIXED[1] }); H:GoRange(); H:SetScope("runs")
+    eq(text(H.chart.heading), "2 of 3 runs have a farm value"); eq(bars(H), 1)
+    local ns; ns, H = open({ { coin = 0, items = 0 }, { coin = 0, items = 0 } }); H:GoRange(); H:SetScope("runs")
+    eq(text(H.chart.heading), "2 runs in these sessions"); eq(text(H.chart.empty), "No farm value above 0 in these 2 runs")
+    ns, H = open({}, function(n) n.char.sessions[1] = session(n, 20, MIXED[1]) end)
+    H:SetRange("week"); H:SetWhat("manual"); eq(text(H.tabs.gold.value), "none")
+end)
+
+test("auction prices of a session alone are not offered for its runs", function()
+    local _, H = open({ { coin = 1, items = 9, auction = 90 } }, function(ns) ns.char.sessions[1].runs[1].stats.auctionValue = nil end)
+    H:GoRange(); has((menu(H)), "auction"); H:SetScope("runs"); hasNot((menu(H)), "auction")
 end)
 
 test("zones on the gold tab: by farm value, or at auction prices when that is picked", function()

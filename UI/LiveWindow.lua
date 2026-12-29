@@ -193,25 +193,33 @@ local function setSplitRow(s, L, items)
     return fill(Format.CoinMoney, "Coin + quests") or fill(short, "Coin + quests") or fill(short, "Coin+quests") or fill(short, "+ quests")
 end
 
-local function farmHero(s, L, value, unit, label)
-    L.hero:SetText(Format.Rate(Stats.PerHour(value, Stats.Active(s)), heroCoins))
-    L.heroUnit:SetText(unit)
+-- The rate and the total share a line: too wide, the rate is shortened first, then the total and the `brief` unit.
+local function farmHero(s, L, value, pinned, unit, brief, label)
+    local rate = Stats.PerHour(value, Stats.Active(s))
+    local function short(v) return ns.HistoryData.Short("gold", v) end
+    local function fill(rateFormat, totalFormat, text)
+        L.hero:SetText(Format.Rate(rate, rateFormat))
+        L.heroUnit:SetText(text)
+        L.ttl:SetText(totalFormat(value))
+        local right = math.max(L.ttl:GetStringWidth() or 0, L.ttlLabel:GetStringWidth() or 0)
+        return (L.hero:GetStringWidth() or 0) + 4 + (L.heroUnit:GetStringWidth() or 0) + (pinned and 16 or 0) + 6 + right <= WIDTH - 2 * PAD
+    end
     L.ttlLabel:SetText(label)
-    L.ttl:SetText(Format.CoinMoney(value))
+    return fill(heroCoins, Format.CoinMoney, unit) or fill(short, Format.CoinMoney, unit) or fill(short, short, unit) or fill(short, short, brief)
 end
 
 -- Looted coin, quest gold and looted items at vendor price. In a run at the cap its parts take the place of
 -- the gold row; pinned anywhere else, gold itself stays in its row below.
-function HERO.farm(self, s, L)
-    farmHero(s, L, Stats.FarmValue(s.stats), "farm / hr", "farm value")
+function HERO.farm(self, s, L, pinned)
+    farmHero(s, L, Stats.FarmValue(s.stats), pinned, "farm / hr", "farm / hr", "farm value")
     if not self:InFarmRun(s) then return {} end
     setSplitRow(s, L, s.stats.lootValue)
     return { "split" }
 end
 
 -- The same with the items at auction price. The row says at what they were counted, so it is always there.
-function HERO.auction(_, s, L)
-    farmHero(s, L, Stats.FarmValueAuction(s.stats), "auction / hr", "at auction")
+function HERO.auction(_, s, L, pinned)
+    farmHero(s, L, Stats.FarmValueAuction(s.stats), pinned, "auction / hr", "AH / hr", "at auction")
     setSplitRow(s, L, s.stats.auctionValue)
     return { "split" }
 end

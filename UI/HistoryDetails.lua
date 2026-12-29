@@ -287,7 +287,7 @@ local function fillRow(row, item, height)
     elseif item.color then
         row.swatch:SetColorTexture(item.color[1], item.color[2], item.color[3])
         W.Place(row.swatch, 0, 5, 8, 8)
-        columns(row, height, 14, COLUMN, item.share and 34 or 0, 78, 70)
+        columns(row, height, 14, COLUMN, item.share and 34 or 0, 78, item.share and 70 or 56)
     elseif item.faction then
         row.swatch:SetColorTexture(Theme:Color(item.on and "controls.factionOn" or "controls.factionOff"))
         W.Place(row.swatch, 3, 5, 8, 8)

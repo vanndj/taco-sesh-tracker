@@ -390,7 +390,7 @@ test("a run opened from its session shows all runs of the range, with the open o
     eq(b[2].on:IsShown(), true); eq(b[1].on:IsShown(), false); eq(H.chart.arrow:IsShown(), true); eq(H.chart.scope.runs.active:IsShown(), true)
     b[1]:Click(); eq(H.selected.record, s[3].runs[1]); eq(names(H), "Arathi Basin, Alterac Valley, Warsong Gulch"); eq(shownBars(H)[1].on:IsShown(), true)
     H:SetPerHour(false); Tick(2); eq(names(H), "Arathi Basin, Alterac Valley, Warsong Gulch"); eq(text(shownBars(H)[1].value), "90")
-    H:SetTab("gold"); eq(#shownBars(H), 0); eq(text(H.chart.empty), "None of these 4 runs have a farm value")
+    H:SetTab("gold"); eq(#shownBars(H), 0); eq(text(H.chart.empty), "No farm value above 0 in these 4 runs")
     H:SetGold("gold"); eq(text(H.chart.empty), "None of these 4 runs earned gold")
 end)
 

@@ -97,8 +97,8 @@ Options:Add({ key = "notableQuality", type = "dropdown", name = "Lowest quality 
     end })
 Options:Add({ key = "showAuctionValue", type = "checkbox", name = "Show auction value", default = true,
     tooltip = "Farm value (auction): farm value with looted items at Auctionator's last scanned prices, "
-        .. "before the auction house cut. An estimate. Needs Auctionator. Turning this off hides it everywhere, "
-        .. "also as the big number and in History. It is still recorded.",
+        .. "before the auction house cut. An estimate. Needs Auctionator. Turning this off hides it, also as "
+        .. "the big number and in History. It is still recorded, and in the export tables.",
     get = function() return ns.db.settings.showAuctionValue == true end,
     set = function(on)
         ns.db.settings.showAuctionValue = on == true

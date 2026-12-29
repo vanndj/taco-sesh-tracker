@@ -70,7 +70,7 @@ local function amountOf(stats, stat, faction, total)
     return D.Amount(stats, stat, faction)
 end
 
--- count: records; known: how many recorded the stat; earned: how many have any of it; all: their amount; sum, time: the amount and active
+-- count: records; known: how many of them recorded the stat, 0 included; earned: how many have any of it; all: their amount; sum, time: the amount and active
 -- time of those with a rate of their own (HistoryData.Usual leaves out the others too). carried: by character, whether
 -- the part of a match still waiting for its end earned the stat; last: whether the match before did.
 local function newTally() return { count = 0, known = 0, earned = 0, all = 0, sum = 0, time = 0, rated = 0, carried = {}, last = {} } end
@@ -87,7 +87,7 @@ end
 local function take(t, e, stat, faction)
     local r = e.record
     local n = amountOf(r.stats, stat, faction)
-    if n then t.known = t.known + 1 end
+    local known = n ~= nil
     n = n or 0
     if n ~= 0 then
         t.all = t.all + n
@@ -109,14 +109,14 @@ local function take(t, e, stat, faction)
         if before then n = 1 end
         t.last[char] = n ~= 0
     end
-    t.count = t.count + 1
+    t.count, t.known = t.count + 1, t.known + (known and 1 or 0)
     if n ~= 0 then t.earned = t.earned + 1 end
 end
 
 -- A copy to read, where a match whose end isn't in the view, such as one played past midnight, counts too.
 local function settled(t)
     local c = copyTally(t)
-    for _, earned in pairs(t.carried) do c.count, c.earned = c.count + 1, c.earned + (earned and 1 or 0) end
+    for _, earned in pairs(t.carried) do c.count, c.known, c.earned = c.count + 1, c.known + 1, c.earned + (earned and 1 or 0) end
     c.carried = {}
     return c
 end
@@ -176,7 +176,7 @@ function S.Measure(sub, stat, faction)
     end
     local t, total = S.Tally(sub.view, sub.unit, stat, faction), sub.total
     local n = amountOf(total.stats, stat, faction, total)
-    local known = n ~= nil
+    local known = n ~= nil or total.sessions == 0 -- there are none that could have recorded it
     for _, path in ipairs(PATHS[stat] or {}) do
         if total.sessions > 0 and T.Known(total, path) == 0 then known = false end
     end
@@ -231,7 +231,8 @@ function S.GoldMeasures(v, scope)
     local kind = scope == "runs" and "run" or "session"
     local known = kept(v, "auction|" .. kind, function()
         for _, e in ipairs(listOf(v, kind)) do if e.record.stats.auctionValue then return true end end
-        return T.Known(F.Totals(v), "auctionValue") > 0
+        -- The archive too, when the totals are of the same kind as the bars.
+        return v.unit == kind and T.Known(F.Totals(v), "auctionValue") > 0
     end)
     for _, e in ipairs(liveOf(v, kind)) do known = known or e.record.stats.auctionValue ~= nil end
     if known then list[3] = "auction" end
@@ -800,7 +801,7 @@ function S.Breakdown(sub, q, maxLevel, lifetime)
             local names = D.Parts(nil, stat)
             local own = D.Parts(rated.stats, stat)
             local function item(text, color, amount, hour)
-                if amount ~= 0 then rows[#rows + 1] = { text = text, color = color, value = full(amount), rate = hourly(hour, time, full), tip = tip } end
+                if amount ~= 0 then rows[#rows + 1] = { text = text, color = color, value = full(amount), rate = hourly(hour, time, function(v) return D.Short(stat, v) end), tip = tip } end
             end
             local items = st[path] or 0
             item(part, names[1].color, items, own[1].amount)
@@ -977,9 +978,10 @@ end
 function S.ChartLabel(sub, q)
     local v, kind = sub.view, q.scope == "runs" and "run" or "session"
     local t = S.Tally(v, kind, Stat(q), q.faction)
-    if t.earned < t.count then
-        local text = Format.Number(t.earned) .. " of " .. plural(t.count, kind)
-        return text .. " " .. D.GREY .. D.EarnedText(q, t.earned) .. "|r", t, text
+    local have = D.TEXT[Stat(q)].have and t.known or t.earned -- a farm value of 0 is one too
+    if have < t.count then
+        local text = Format.Number(have) .. " of " .. plural(t.count, kind)
+        return text .. " " .. D.GREY .. D.EarnedText(q, have) .. "|r", t, text
     end
     return plural(t.count, kind) .. (kind == "run" and not v.filter.kind and sub.kind == "range" and " " .. D.GREY .. "in these sessions|r" or ""), t, plural(t.count, kind)
 end

@@ -497,7 +497,8 @@ function D.EarnedNote(q, total, earned)
 end
 
 -- Why there are no bars. `part`: the chart covers a filter or all characters, not one character's whole history.
-function D.EmptyChart(q, total, earned, part)
+-- `known`: how many recorded a farm value, 0 included.
+function D.EmptyChart(q, total, earned, part, known)
     local runs = q.scope == "runs"
     if part and total == 0 then
         return runs and "No dungeon or battleground runs here" or "Only archived sessions here: their totals are kept, but not a bar for each"
@@ -507,6 +508,7 @@ function D.EmptyChart(q, total, earned, part)
     local have = TEXT[Stat(q)].have
     if have then
         local what = runs and "run" or "session"
+        if (known or 0) > 0 then return "No " .. TEXT[Stat(q)].none .. " above 0 in " .. (total == 1 and "this " .. what or "these " .. total .. " " .. what .. "s") end
         if total == 1 then return (part and "This " or "Your only ") .. what .. " doesn't have " .. have end
         return "None of " .. (part and "these " or "your ") .. total .. " " .. what .. "s have " .. have
     end
@@ -750,6 +752,8 @@ function D.PlaceSummary(entries, e)
     local pvp = e.record.kind == "battleground"
     if pvp then out.wins, out.losses, out.draws = 0, 0, 0 end
     local sum, place = 0, D.Place(e.record)
+    local q, worth, active = { tab = "gold", gold = "farm", perHour = true }, 0, 0
+    out.farmKnown = 0
     for _, x in ipairs(entries) do
         -- A match split over two runs counts once: for the run it ended in.
         if x.kind == "run" and x.record.result ~= "split" and samePlace(place, D.Place(x.record)) then
@@ -761,8 +765,18 @@ function D.PlaceSummary(entries, e)
             end
             local field = pvp and ({ win = "wins", loss = "losses", draw = "draws" })[x.record.result]
             if field then out[field] = out[field] + 1 end
+            local farm = not pvp and Stats.FarmValue(x.record.stats)
+            if farm then
+                out.farmKnown = out.farmKnown + 1
+                local rate = farm > 0 and Value(x, q)
+                if rate then
+                    worth, active = worth + farm, active + Stats.Active(x.record)
+                    if not D.IsShort(x, q) then out.farmBest = math.max(out.farmBest or rate, rate) end
+                end
+            end
         end
     end
+    out.farmAverage = Stats.PerHour(worth, active)
     for _, p in ipairs(archivedPlaces(entries)) do
         if samePlace(place, p) then
             out.runs, out.timed, sum = out.runs + p.runs, out.timed + p.timed, sum + p.time
@@ -828,25 +842,6 @@ local function thisRun(e, s, line)
     if st.deaths then line("Deaths", Format.Number(st.deaths)) end
 end
 
--- The farm value of all runs of a run's place: { known, average, best }, how many recorded one and the rates per hour.
--- As with every usual, longer runs weigh more; the best is never a short one.
-local function farmOf(entries, e)
-    local q, place = { tab = "gold", gold = "farm", perHour = true }, D.Place(e.record)
-    local known, best = 0, nil
-    for _, x in ipairs(entries) do
-        if x.kind == "run" and Stats.FarmValue(x.record.stats) and samePlace(place, D.Place(x.record)) then
-            known = known + 1
-            local rate = Value(x, q)
-            if rate and rate > 0 and not D.IsShort(x, q) then best = math.max(best or rate, rate) end
-        end
-    end
-    local sum, time = 0, 0
-    for _, x in ipairs(D.Peers(entries, e, q)) do
-        if Value(x, q) then sum, time = sum + Stats.FarmValue(x.record.stats), time + Stats.Active(x.record) end
-    end
-    return { known = known, average = Stats.PerHour(sum, time), best = best }
-end
-
 -- Rows of the middle column's second page, in the form of D.Breakdown: the run itself, the bosses
 -- killed in it, then its place over all runs. `wide`: the value takes the right edge. A heading with
 -- `owned` names its owner, like D.Record's status. nil for a session.
@@ -888,12 +883,11 @@ function D.RunPage(entries, e)
         if known < s.runs then note("Won, lost or drawn: " .. Format.Number(known) .. " of " .. Format.Number(s.runs) .. ".") end
     end
     if not pvp then
-        local farm = farmOf(entries, e)
-        if farm.average then line("Average farm value", D.Short("farm", farm.average) .. "/hr") end
-        if farm.best then line("Best farm value", D.Short("farm", farm.best) .. "/hr") end
-        if farm.known < s.runs then
-            note(farm.known == 0 and "Farm value not recorded in these runs."
-                or "Farm value recorded in " .. Format.Number(farm.known) .. " of " .. Format.Number(s.runs) .. " runs.")
+        if s.farmAverage then line("Average farm value", D.Short("farm", s.farmAverage) .. "/hr") end
+        if s.farmBest then line("Best farm value", D.Short("farm", s.farmBest) .. "/hr") end
+        if s.farmKnown < s.runs then
+            note(s.farmKnown == 0 and "Farm value not recorded in these runs."
+                or "Farm value recorded in " .. Format.Number(s.farmKnown) .. " of " .. Format.Number(s.runs) .. " runs.")
         end
     end
     if not (pvp or instance) then

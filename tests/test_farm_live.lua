@@ -109,6 +109,24 @@ test("the coin and items row fits whatever the amounts, themes and fonts", funct
     end
 end)
 
+test("the big farm value fits beside its total, pinned or not, with wide letters too", function()
+    for _, pin in ipairs({ "auto", "farm", "auction" }) do
+        for _, scale in ipairs({ 1, 1.2 }) do
+            local ns, L = inRun({ pin = pin, auction = 582040 })
+            for _, fs in ipairs({ L.hero, L.heroUnit, L.ttl, L.ttlLabel }) do
+                local width = fs.GetStringWidth
+                fs.GetStringWidth = function(f) return width(f) * scale end
+            end
+            for _, theme in ipairs(ns.Theme:List()) do
+                ns.Theme:SetTheme(theme.key); ns.LiveWindow:Refresh()
+                L.heroUnit:SetText((L.heroUnit:GetText():gsub(" |A.*|a", ""))) -- the pin is an icon, 16 wide
+                local used = (pin == "auto" and 0 or 16) + L.hero:GetStringWidth() + 4 + L.heroUnit:GetStringWidth() + math.max(L.ttl:GetStringWidth(), L.ttlLabel:GetStringWidth())
+                ok(used <= 204, theme.key .. " " .. pin .. " " .. scale .. ": " .. used)
+            end
+        end
+    end
+end)
+
 local function choices(ns)
     local out = {}
     for _, item in ipairs(ns.LiveWindow:MenuItems()) do
@@ -119,7 +137,7 @@ end
 
 test("the auction pin leads with auction prices and says so", function()
     local ns, L = inRun({ pin = "auction", auction = 582040 })
-    has(text(L.heroUnit), "auction / hr"); has(L.hero:GetText(), "112|T") -- 607055 in 1948 s
+    has(text(L.heroUnit), "auction / hr"); eq(text(L.hero), "112g") -- 607055 in 1948 s; no room for its silver
     eq(text(L.ttlLabel), "at auction"); has(L.ttl:GetText(), "60|T"); eq(text(L.items), "Items 58 20"); eq(text(L.coin), "Coin 2 50")
     eq(L.gold:IsShown(), false)
     eq(choices(ns)["Farm value (auction)"].disabled, false); eq(choices(ns)["Farm value (auction)"].checked(), true)

@@ -11,7 +11,7 @@
 ### Changed
 - In a run at max level, the tooltip's gold card is about farm value and how it compares with your usual run. Gold earned, the net and the value at auction prices follow as separate lines; mail and repairs are in history.
 - Shortened amounts of money are cut off instead of rounded, so the live window and history show the same rate the same way: 12g 60s is `12g` in both. The compact view shows one decimal under 10g (`5.9g/hr`).
-- Turning off **Show auction value** also hides it as the big number and in history's choices. It is still recorded.
+- Turning off **Show auction value** also hides it as the big number and in history's choices. It is still recorded, and in the export tables.
 
 ## 0.26.0 - 2026-12-28
 

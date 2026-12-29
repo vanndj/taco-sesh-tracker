@@ -530,7 +530,7 @@ function C:Draw(d)
     drawUsual(self, view, unit, zero)
     drawDays(self, view)
     self.empty:SetShown(count == 0)
-    if count == 0 then self.empty:SetText(D.EmptyChart(d.q, tally.count, tally.earned, true)) end
+    if count == 0 then self.empty:SetText(D.EmptyChart(d.q, tally.count, tally.earned, true, tally.known)) end
 
     self.track:SetShown(#bars > D.MAX_BARS)
     if #bars > D.MAX_BARS then
