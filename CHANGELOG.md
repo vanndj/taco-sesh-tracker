@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Farm value leads the live window** in a manual, dungeon or raid run at max level: farm value per hour, its total, and below it the coin and items it is made of. Quest gold counts on the coin side. While leveling, outside a run and in battlegrounds nothing changes, and a pinned stat still wins.
+- **Farm value (auction) as the big number**, for Auctionator users: pick it under **Big number** in the right-click menu or the settings.
+- **History can measure gold by farm value.** On the gold tab, a button over the chart picks Gold earned, Farm value or Farm value (auction), and the bars, your usual, the rank, Best, the Breakdown and the lists follow. Runs start on farm value and sessions on gold earned; each remembers your choice. Older runs without a farm value are left out and counted, not shown as zero.
+- **This run** shows the run's farm value, and the average and best farm value per hour of that place.
+
+### Changed
+- In a run at max level, the tooltip's gold card is about farm value and how it compares with your usual run. Gold earned, the net and the value at auction prices follow as separate lines; mail and repairs are in history.
+- Shortened amounts of money are cut off instead of rounded, so the live window and history show the same rate the same way: 12g 60s is `12g` in both. The compact view shows one decimal under 10g (`5.9g/hr`).
+- Turning off **Show auction value** also hides it as the big number and in history's choices. It is still recorded.
+
 ## 0.26.0 - 2026-12-28
 
 ### Added

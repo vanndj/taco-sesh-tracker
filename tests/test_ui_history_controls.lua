@@ -21,10 +21,10 @@ local function dragTo(thumb, dx, dy)
     if update then update(thumb, 0.02) end
 end
 
-test("short gold has one decimal up to 9.9g", function()
+test("short gold has one decimal up to 9.9g, and is cut off, never rounded up", function()
     local D = boot().HistoryData
-    for copper, want in pairs({ [9950] = "1g", [9949] = "99s", [10000] = "1g", [10400] = "1g", [10600] = "1.1g", [53000] = "5.3g",
-        [99499] = "9.9g", [99500] = "10g", [126000] = "13g", [-53000] = "-5.3g", [-126000] = "-13g", [4500] = "45s", [7] = "7c", [0] = "0" }) do
+    for copper, want in pairs({ [9950] = "99s", [9949] = "99s", [10000] = "1g", [10400] = "1g", [10600] = "1g", [11000] = "1.1g", [53000] = "5.3g",
+        [99499] = "9.9g", [99500] = "9.9g", [100000] = "10g", [126000] = "12g", [-53000] = "-5.3g", [-126000] = "-12g", [4500] = "45s", [7] = "7c", [0] = "0" }) do
         eq(D.Short("gold", copper), want, copper)
     end
 end)

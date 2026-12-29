@@ -19,6 +19,7 @@ local Stats, Format, D, F, T = ns.Stats, ns.Format, ns.HistoryData, ns.HistoryFi
 
 local function round(n) return math.floor(n + 0.5) end
 local function tableOf(v) return type(v) == "table" and v or {} end
+local Stat = D.Stat -- what a query is about: its tab, or the gold tab's measure
 local function plural(n, word) return Format.Number(n) .. " " .. word .. (n == 1 and "" or "s") end
 S.Plural = plural
 
@@ -62,20 +63,20 @@ local PATHS = {
     lootValue = { "lootValue" }, auctionValue = { "auctionValue" },
 }
 
--- `stat`: one of HistoryData.TABS or READ.
+-- `stat`: one of HistoryData.TABS or READ. nil: not recorded.
 local function amountOf(stats, stat, faction, total)
     local read = READ[stat]
     if read then return read(stats, total) end
     return D.Amount(stats, stat, faction)
 end
 
--- count: records; earned: how many have the stat; all: their amount; sum, time: the amount and active
+-- count: records; known: how many recorded the stat; earned: how many have any of it; all: their amount; sum, time: the amount and active
 -- time of those with a rate of their own (HistoryData.Usual leaves out the others too). carried: by character, whether
 -- the part of a match still waiting for its end earned the stat; last: whether the match before did.
-local function newTally() return { count = 0, earned = 0, all = 0, sum = 0, time = 0, rated = 0, carried = {}, last = {} } end
+local function newTally() return { count = 0, known = 0, earned = 0, all = 0, sum = 0, time = 0, rated = 0, carried = {}, last = {} } end
 
 local function copyTally(t)
-    local c = { count = t.count, earned = t.earned, all = t.all, sum = t.sum, time = t.time, rated = t.rated, carried = {}, last = {} }
+    local c = { count = t.count, known = t.known, earned = t.earned, all = t.all, sum = t.sum, time = t.time, rated = t.rated, carried = {}, last = {} }
     for k, v in pairs(t.carried) do c.carried[k] = v end
     for k, v in pairs(t.last) do c.last[k] = v end
     return c
@@ -85,7 +86,9 @@ end
 -- in, when either part earned the stat.
 local function take(t, e, stat, faction)
     local r = e.record
-    local n = amountOf(r.stats, stat, faction) or 0
+    local n = amountOf(r.stats, stat, faction)
+    if n then t.known = t.known + 1 end
+    n = n or 0
     if n ~= 0 then
         t.all = t.all + n
         local active = Stats.Active(r)
@@ -178,6 +181,8 @@ function S.Measure(sub, stat, faction)
         if total.sessions > 0 and T.Known(total, path) == 0 then known = false end
     end
     n = n or 0
+    -- Only a session that has just begun recorded it, and looted nothing yet: that says nothing about the others.
+    if n == 0 and t.known < t.count and (stat == "farm" or stat == "auction") then known = false end
     return { n = n, known = known, rate = t.rated > 0 and Stats.PerHour(t.sum, t.time) or nil, count = t.earned, of = t.count, rated = t.rated,
         mean = t.earned > 0 and t.all / t.earned or nil, time = t.time, archived = n - t.all }
 end
@@ -212,7 +217,25 @@ end
 -- What the subject has none of: "Frostwolf Clan reputation", "honor".
 local function noneOf(sub, q)
     local name = q.tab == "rep" and factionName(sub, q.faction)
-    return name and name .. " reputation" or D.TEXT[q.tab].none
+    return name and name .. " reputation" or D.TEXT[Stat(q)].none
+end
+
+-- "that earned it", or for a farm value "that have a farm value", after a number of records.
+local function thatHave(stat) return "that " .. (D.TEXT[stat].have and "have " .. D.TEXT[stat].have or "earned it") end
+
+-- What the gold tab can measure in a view, for bars of `scope`: gold earned and farm value, and farm value at auction prices
+-- when something in it recorded that and the setting shows it.
+function S.GoldMeasures(v, scope)
+    local list = { "gold", "farm" }
+    if not ns.db.settings.showAuctionValue then return list end
+    local kind = scope == "runs" and "run" or "session"
+    local known = kept(v, "auction|" .. kind, function()
+        for _, e in ipairs(listOf(v, kind)) do if e.record.stats.auctionValue then return true end end
+        return T.Known(F.Totals(v), "auctionValue") > 0
+    end)
+    for _, e in ipairs(liveOf(v, kind)) do known = known or e.record.stats.auctionValue ~= nil end
+    if known then list[3] = "auction" end
+    return list
 end
 
 ---------------------------------------------------------------------------
@@ -220,9 +243,10 @@ end
 ---------------------------------------------------------------------------
 -- What a tab says about the subject: its number, a second text, and the lines of its tooltip.
 function S.TabText(sub, q, tab, faction)
-    local m = S.Measure(sub, tab, faction)
+    local stat = tab == "gold" and q.gold or tab
+    local m = S.Measure(sub, stat, faction)
     local name = tab == "rep" and m.n ~= 0 and factionName(sub, faction)
-    local tip = { D.TEXT[tab].name .. (name and ": " .. name or "") }
+    local tip = { D.TEXT[stat].name .. (name and ": " .. name or "") }
     if not m.known then
         tip[2] = "Not recorded in " .. this(sub)
         return D.GREY .. "not recorded|r", "", tip
@@ -231,10 +255,10 @@ function S.TabText(sub, q, tab, faction)
         tip[2] = "None in " .. this(sub)
         return D.GREY .. "none|r", "", tip
     end
-    tip[2] = m.rate and D.Full(tab, m.rate) .. " an hour" .. (m.count < m.of and " in the " .. m.count .. " of " .. plural(m.of, sub.unit) .. " that earned it" or "")
+    tip[2] = m.rate and D.Full(stat, m.rate) .. " an hour" .. (m.count < m.of and " in the " .. m.count .. " of " .. plural(m.of, sub.unit) .. " " .. thatHave(stat) or "")
         or "No rate yet"
-    tip[3] = D.Full(tab, m.n) .. " in total"
-    if m.archived ~= 0 then tip[#tip + 1] = D.Full(tab, m.archived) .. " of it in archived sessions, which have no rate" end
+    tip[3] = D.Full(stat, m.n) .. " in total"
+    if m.archived ~= 0 then tip[#tip + 1] = D.Full(stat, m.archived) .. " of it in archived sessions, which have no rate" end
     local notable = 0
     if tab == "loot" then
         for _, item in ipairs(S.Notable(sub)) do notable = notable + item.count end
@@ -242,7 +266,7 @@ function S.TabText(sub, q, tab, faction)
     end
     local v = S.Value(m, q)
     if v == nil then return Format.NONE, "", tip end
-    local text = (v < 0 and D.RED or ns.Theme:Code("text.value")) .. D.Short(tab, v) .. "|r"
+    local text = (v < 0 and D.RED or ns.Theme:Code("text.value")) .. D.Short(stat, v) .. "|r"
     if q.perHour then text = text .. D.GREY .. "/hr|r" elseif tab == "loot" then text = text .. D.GREY .. (v == 1 and " item|r" or " items|r") end
     return text, notable > 0 and D.ACCENT .. Format.Number(notable) .. " notable|r" or "", tip
 end
@@ -280,8 +304,8 @@ end
 
 -- Like take, for HistoryData.Usual: every record with the stat is one, also the parts of a split match.
 local function takePeer(t, e, q)
-    local n = D.Amount(e.record.stats, q.tab, q.faction)
-    if n == 0 then return end
+    local n = D.Amount(e.record.stats, Stat(q), q.faction)
+    if not n or n == 0 then return end
     t.all, t.sessions = t.all + n, t.sessions + 1
     local active = Stats.Active(e.record)
     if Stats.PerHour(n, active) then t.sum, t.time, t.rated = t.sum + n, t.time + active, t.rated + 1 end
@@ -291,7 +315,7 @@ end
 -- HistoryData.Usual over HistoryData.Peers, which is about one record; nil with fewer than two.
 function S.UsualOf(v, e, q)
     local group = e.kind == "run" and placeOf(v, e) or nil
-    local id = table.concat({ "usual", e.kind, tostring(e.char), q.tab, tostring(q.tab == "rep" and q.faction) }, "|")
+    local id = table.concat({ "usual", e.kind, tostring(e.char), Stat(q), tostring(q.tab == "rep" and q.faction) }, "|")
     local function new() return { all = 0, sessions = 0, sum = 0, time = 0, rated = 0 } end
     local closed = kept(v, id, function()
         local by = {}
@@ -393,13 +417,14 @@ end
 
 -- What a range's rate is held against: its character's usual, and the same time before it.
 local function rangeLines(sub, q, m, add)
-    local v, filter, unit = sub.view, sub.view.filter, sub.unit
+    local v, filter, unit, stat = sub.view, sub.view.filter, sub.unit, Stat(q)
+    local that = D.TEXT[stat].have and " that has one" or " that earned it"
     if v.all then
         add(D.GREY .. "Your usual is kept for each character.|r")
     else
         local own = #(v.own[v.key] or {})
         if filter.range == "all" then
-            if not q.perHour and m.mean then add(D.Full(q.tab, m.mean) .. D.GREY .. " for each " .. unit .. " that earned it|r") end
+            if not q.perHour and m.mean then add(D.Full(stat, m.mean) .. D.GREY .. " for each " .. unit .. that .. "|r") end
             local first = listOf(v, unit)[1]
             local usual = first and S.UsualOf(v, first, q)
             local mixed = filter.kind and not filter.place
@@ -411,24 +436,26 @@ local function rangeLines(sub, q, m, add)
                 add(D.GREY .. "Your usual shows after your second session.|r")
             end
         else
-            local whole = S.Measure(S.Of(otherView(v, "whole", "all")), q.tab, q.faction)
+            local whole = S.Measure(S.Of(otherView(v, "whole", "all")), stat, q.faction)
             local name = filter.kind and " " .. (filter.place and F.WhatText(filter) or F.KindName(filter.kind) .. " run") or ""
             local mine, usual = q.perHour and m.rate or not q.perHour and m.mean, q.perHour and whole.rate or not q.perHour and whole.mean
             local text = (q.perHour and whole.rated or whole.count) > 1 and verdict(mine or nil, usual or nil, "your usual" .. name)
-            if text then add((q.perHour and "" or D.Full(q.tab, m.mean) .. D.GREY .. " for each " .. unit .. ",|r ") .. text) end
+            if text then add((q.perHour and "" or D.Full(stat, m.mean) .. D.GREY .. " for each " .. unit .. ",|r ") .. text) end
         end
     end
     if filter.range ~= "all" then
         local earlier = S.Of(otherView(v, "before", filter.range, (filter.back or 0) + 1))
-        local before = S.Measure(earlier, q.tab, q.faction)
+        local before = S.Measure(earlier, stat, q.faction)
         local when = F.BeforeText(filter)
         local was = S.Value(before, q)
         if filter.kind and earlier.total.archived > 0 and earlier.total.archivedRuns > 0 then
             add(D.GREY .. "Archived runs have no dates to compare with.|r")
         elseif not q.perHour and filter.range == "today" and (filter.back or 0) == 0 and before.n ~= 0 then
-            add(D.Full(q.tab, before.n) .. " " .. D.GREY .. when .. "|r") -- today isn't over: no percentage
+            add(D.Full(stat, before.n) .. " " .. D.GREY .. when .. "|r") -- today isn't over: no percentage
+        elseif not before.known and earlier.total.sessions > 0 then
+            add(D.GREY .. "Not recorded in " .. when .. "|r")
         elseif before.n == 0 then
-            add(D.GREY .. (q.tab == "rep" and "None of this" or "No " .. D.TEXT[q.tab].earned) .. " in " .. when .. "|r")
+            add(D.GREY .. (q.tab == "rep" and "None of this" or "No " .. D.TEXT[stat].earned) .. " in " .. when .. "|r")
         else
             local text = verdict(S.Value(m, q), was, when)
             if text then add(text) end
@@ -444,7 +471,7 @@ function S.Best(v, kind, q)
         if n and n > 0 and not D.IsShort(e, q) and (not best or n > D.Value(best, q)) then return e end
         return best
     end
-    local best = kept(v, table.concat({ "best", kind, q.tab, tostring(q.tab == "rep" and q.faction), tostring(q.perHour) }, "|"), function()
+    local best = kept(v, table.concat({ "best", kind, Stat(q), tostring(q.tab == "rep" and q.faction), tostring(q.perHour) }, "|"), function()
         local top
         for _, e in ipairs(listOf(v, kind)) do
             if not isLive(v, e) then top = better(top, e) end
@@ -470,8 +497,9 @@ end
 -- `number`), unit, amount, net, `lines` to put under them, and for a range `best`, { entry, text }.
 -- `owned(name)` is the first line with its owner's name shortened. `peers` are from HistoryData.Peers.
 function S.Record(sub, q, peers)
-    local tab, e = q.tab, sub.entry
-    local m = S.Measure(sub, tab, q.faction)
+    local tab, stat, e = q.tab, Stat(q), sub.entry
+    local m, farm = S.Measure(sub, stat, q.faction), D.TEXT[stat].have ~= nil
+    local earned = farm and Stats.Earned(sub.stats) or 0
     local out = { lines = {} }
     if sub.kind == "range" then
         out.title = S.RangeName(sub.view.filter)
@@ -494,20 +522,24 @@ function S.Record(sub, q, peers)
     if deaths then out.second = out.second .. ", " .. deaths end
 
     if not m.known then
-        out.none = D.TEXT[tab].name .. ": not recorded in " .. this(sub) .. "."
+        out.none = D.TEXT[stat].name .. ": not recorded in " .. this(sub) .. "."
+            .. (earned ~= 0 and " Pick " .. D.TEXT.gold.name .. " to see what " .. (sub.count == 1 and "it" or "they") .. " made." or "")
         return out
     elseif m.n == 0 and m.count == 0 then
         out.none = "No " .. noneOf(sub, q) .. " in " .. this(sub) .. "."
         return out
     end
     out.value = S.Value(m, q)
-    out.number = D.Full(tab, out.value)
-    out.unit = D.TEXT[tab].unit .. (q.perHour and " / hr" or "")
-    local what = tab == "rep" and factionName(sub, q.faction) or tab == "gold" and (q.perHour and "earned" or "") or q.perHour and "in total" or ""
-    out.amount = (q.perHour and D.Signed(tab, m.n) or m.rate and D.Full(tab, m.rate) .. "/hr" or "No rate yet") .. (what ~= "" and " " .. D.GREY .. what .. "|r" or "")
+    out.number = D.Full(stat, out.value)
+    out.unit = q.perHour and D.TEXT[stat].unit .. " / hr" or D.TEXT[stat].whole or D.TEXT[stat].unit
+    local what = tab == "rep" and factionName(sub, q.faction) or stat == "gold" and (q.perHour and "earned" or "") or q.perHour and "in total" or ""
+    out.amount = (q.perHour and (farm and D.Full(stat, m.n) or D.Signed(tab, m.n)) or m.rate and D.Full(stat, m.rate) .. "/hr" or "No rate yet") .. (what ~= "" and " " .. D.GREY .. what .. "|r" or "")
         .. (m.count < m.of and D.GREY .. " in " .. Format.Number(m.count) .. " of " .. Format.Number(m.of) .. "|r" or "")
     local net = Stats.NetGold(sub.stats)
-    if tab == "gold" and net ~= m.n then out.net = D.Signed("gold", net) .. D.GREY .. " net, with mail and spending|r" end
+    if farm then
+        if earned ~= 0 then out.net = D.Full("gold", earned) .. D.GREY .. " gold earned|r" end -- beside it, never part of it
+    elseif tab == "gold" and net ~= m.n then out.net = D.Signed("gold", net) .. D.GREY .. " net, with mail and spending|r"
+    end
     local function add(text) if text then out.lines[#out.lines + 1] = text end end
     if e then
         local all = e.kind == "session" and sub.view and sub.view.own[e.char]
@@ -520,7 +552,7 @@ function S.Record(sub, q, peers)
         rangeLines(sub, q, m, add)
         local best = S.Best(sub.view, sub.unit, q)
         if best then
-            out.best = { entry = best, text = D.GREY .. "Best:|r " .. D.When(best) .. ", " .. D.Short(tab, D.Value(best, q)) .. (q.perHour and "/hr" or "") }
+            out.best = { entry = best, text = D.GREY .. "Best:|r " .. D.When(best) .. ", " .. D.Short(stat, D.Value(best, q)) .. (q.perHour and "/hr" or "") }
         end
     end
     return out
@@ -655,9 +687,9 @@ local MAIL = "Mail can include gold sent between your own characters."
 -- lines), or a line with text, color, share, value, rate, and `faction` or `link` when it can be clicked.
 -- `lifetime` is the character's lifetime jumps record, for the range of all time (see Jumps.lua).
 function S.Breakdown(sub, q, maxLevel, lifetime)
-    local tab, st, range = q.tab, sub.stats, sub.kind == "range"
+    local tab, stat, st, range = q.tab, Stat(q), sub.stats, sub.kind == "range"
     local rows = {}
-    local m = S.Measure(sub, tab, q.faction)
+    local m = S.Measure(sub, stat, q.faction)
     local function head(text, value) rows[#rows + 1] = { head = true, text = text, value = value } end
     local function note(text) rows[#rows + 1] = { note = true, tall = #text > 48, text = text } end
     local function line(text, value, rate) rows[#rows + 1] = { text = text, value = value, rate = rate } end
@@ -674,36 +706,42 @@ function S.Breakdown(sub, q, maxLevel, lifetime)
         end
     end
     -- What the rates of a range leave out.
+    local function over(own, about)
+        if range and own.count > 0 and own.count < own.of then
+            note("Rates are over the " .. Format.Number(own.count) .. " of " .. plural(own.of, sub.unit) .. " that " .. D.EarnedText(about, own.count) .. ".")
+        end
+    end
     local function basis()
         if not range then return end
-        if m.count > 0 and m.count < m.of then
-            note("Rates are over the " .. Format.Number(m.count) .. " of " .. plural(m.of, sub.unit) .. " that " .. D.EarnedText(q) .. ".")
-        end
+        if tab ~= "gold" then over(m, q) end -- the gold tab has more than one measure: a note for each
         for _, text in ipairs(F.Notes(sub.view, sub.total)) do note(text) end
     end
     local function nothing(extra)
-        note("No " .. D.TEXT[tab].none .. " in " .. this(sub) .. "." .. (extra or ""))
+        note("No " .. D.TEXT[stat].none .. " in " .. this(sub) .. "." .. (extra or ""))
     end
-    if not m.known then
+    if not m.known and tab ~= "gold" then
         head(D.TEXT[tab].name)
         note("Not recorded in " .. this(sub) .. ".")
         return rows
     end
 
-    local rated = tab ~= "rep" and (m.n ~= 0 or m.count > 0) and earners(sub, tab) or sub -- the amounts are of all of them
-    local time = range and m.time or Stats.Active(sub.record or {})
+    -- The records behind the rates of a measure, and their active time. The amounts are of all of them.
+    local function basisOf(own, name)
+        return tab ~= "rep" and (own.n ~= 0 or own.count > 0) and earners(sub, name) or sub, range and own.time or Stats.Active(sub.record or {})
+    end
+    local rated, time = basisOf(m, stat)
     local function count(text, path)
         local n = st[path] or 0
-        local over = time
-        if range and time > 0 and rated.counts then over = math.min(time, select(2, T.Known(rated, path))) end -- where it was recorded
-        line(text, Format.Number(n), hourly(rated.stats[path] or 0, over, Format.Number))
+        local hours = time
+        if range and time > 0 and rated.counts then hours = math.min(time, select(2, T.Known(rated, path))) end -- where it was recorded
+        line(text, Format.Number(n), hourly(rated.stats[path] or 0, hours, Format.Number))
     end
-    local function sources(total, fmt)
-        local own = D.Parts(rated.stats, tab)
+    local function sources(total, fmt, from, active)
+        local own = D.Parts((from or rated).stats, tab)
         for i, part in ipairs(D.Parts(st, tab)) do
             if part.amount ~= 0 then
                 rows[#rows + 1] = { text = part.text, color = part.color, share = round(part.amount / total * 100) .. "%",
-                    value = full(part.amount), rate = hourly(own[i].amount, time, fmt) }
+                    value = full(part.amount), rate = hourly(own[i].amount, active or time, fmt) }
             end
         end
     end
@@ -753,11 +791,38 @@ function S.Breakdown(sub, q, maxLevel, lifetime)
         basis()
     elseif tab == "gold" then
         local g = st.gold
-        if m.n == 0 then
+        -- The farm value that was picked, with its parts. Never added to what follows.
+        local function picked(part, path, tip)
+            if m.known and m.n == 0 then return nothing() end
+            head(D.TEXT[stat].name, m.known and full(m.n) or nil)
+            rows[#rows].tip = tip
+            if not m.known then return note("Not recorded in " .. this(sub) .. ".") end
+            local names = D.Parts(nil, stat)
+            local own = D.Parts(rated.stats, stat)
+            local function item(text, color, amount, hour)
+                if amount ~= 0 then rows[#rows + 1] = { text = text, color = color, value = full(amount), rate = hourly(hour, time, full), tip = tip } end
+            end
+            local items = st[path] or 0
+            item(part, names[1].color, items, own[1].amount)
+            local whole = not range or T.Known(sub.total, path) == sub.total.sessions
+            if whole then
+                item(names[2].text, names[2].color, g.quest, own[2].amount)
+                item(names[3].text, names[3].color, g.loot, own[3].amount)
+            else -- the coin of the others isn't in it, and how much of it was from quests isn't known
+                item(g.quest == 0 and names[3].text or "Coin and quests", names[3].color, m.n - items, own[2].amount + own[3].amount)
+            end
+            if range then partly(sub.total, path) end
+            over(m, q)
+        end
+        if stat == "farm" then picked("Items (vendor)", "lootValue", D.FARM_TIP) end
+        if stat == "auction" then picked("Items (auction)", "auctionValue", D.AUCTION_TIP) end
+
+        local earned = stat == "gold" and m or S.Measure(sub, "gold")
+        if earned.n ~= 0 then
+            head(stat == "gold" and "Earned" or D.TEXT.gold.name, full(earned.n))
+            if stat == "gold" then sources(earned.n, full) else sources(earned.n, full, basisOf(earned, "gold")) end
+        elseif stat == "gold" then
             nothing()
-        else
-            head("Earned", full(m.n))
-            sources(m.n, full)
         end
         local extra = g.mail ~= 0 or g.other ~= 0 or g.spent ~= 0
         if extra then
@@ -772,14 +837,16 @@ function S.Breakdown(sub, q, maxLevel, lifetime)
                 if range and T.Known(sub.total, "gold.repairs") < sub.total.sessions then note("Can include repairs from older " .. sub.unit .. "s.") end
             end
         end
-        if extra or m.n ~= 0 then
+        if extra or earned.n ~= 0 then
             line("Net", D.Signed(tab, Stats.NetGold(st)))
             rows[#rows].total = true
         end
-        local function farm(name, part, whole, stat, tip)
-            local items = S.Measure(sub, stat)
+        if earned.n ~= 0 then over(earned, { tab = "gold" }) end
+        local function farm(name, part, whole, path, tip)
+            if whole == stat then return end -- it is on top
+            local items = S.Measure(sub, path)
             if not items.known then
-                if m.n ~= 0 then
+                if earned.n ~= 0 then
                     head(name)
                     note("Not recorded " .. (range and "in " or "for ") .. this(sub) .. ".")
                 end
@@ -788,7 +855,7 @@ function S.Breakdown(sub, q, maxLevel, lifetime)
                 rows[#rows].tip = tip
                 line(part, full(items.n), items.rate and full(items.rate) .. "/hr" or Format.NONE)
                 rows[#rows].tip = tip
-                if range then partly(sub.total, stat) end
+                if range then partly(sub.total, path) end
             end
         end
         farm("Farm value", "Items (vendor)", "farm", "lootValue", D.FARM_TIP)
@@ -841,7 +908,8 @@ end
 ---------------------------------------------------------------------------
 -- The places of a view's runs, best first by the open stat: { place, text, kind, runs, played, m (as S.Measure) }.
 function S.Places(v, q)
-    local closed = kept(v, "ranked|" .. q.tab .. "|" .. tostring(q.tab == "rep" and q.faction), function() return { by = {} } end)
+    local stat = Stat(q)
+    local closed = kept(v, "ranked|" .. stat .. "|" .. tostring(q.tab == "rep" and q.faction), function() return { by = {} } end)
     local function add(by, e)
         local place = D.Place(e.record)
         local key
@@ -855,7 +923,7 @@ function S.Places(v, q)
             by[key] = x
         end
         x.played = x.played + (tonumber(e.record.played) or 0)
-        take(x.tally, e, q.tab, q.faction)
+        take(x.tally, e, stat, q.faction)
     end
     if not closed.done then
         for i = #v.runs, 1, -1 do
@@ -875,9 +943,10 @@ function S.Places(v, q)
     for i, x in ipairs(by) do
         local t = settled(x.tally)
         list[i] = { place = x.place, text = x.text, kind = x.kind, runs = t.count, played = x.played,
-            m = { n = t.all, known = true, rate = t.rated > 0 and Stats.PerHour(t.sum, t.time) or nil, count = t.earned, of = t.count } }
+            m = { n = t.all, known = t.known > 0, rate = t.rated > 0 and Stats.PerHour(t.sum, t.time) or nil, count = t.earned, of = t.count } }
     end
     table.sort(list, function(a, b)
+        if a.m.known ~= b.m.known then return a.m.known end
         local x, y = S.Value(a.m, q) or 0, S.Value(b.m, q) or 0
         if x ~= y then return x > y end
         if a.runs ~= b.runs then return a.runs > b.runs end
@@ -887,14 +956,16 @@ function S.Places(v, q)
 end
 
 -- What a session holds beside its runs, such as questing, travel and town: { n, played }. nil without any.
+-- `n` is nil when the session or one of its runs didn't record the stat.
 function S.Outside(e, q)
-    local n, played = D.Amount(e.record.stats, q.tab, q.faction), tonumber(e.record.played) or 0
+    local n, played = D.Amount(e.record.stats, Stat(q), q.faction), tonumber(e.record.played) or 0
     for _, r in ipairs(tableOf(e.record.runs)) do
         if type(r) == "table" and type(r.stats) == "table" then
-            n, played = n - D.Amount(r.stats, q.tab, q.faction), played - (tonumber(r.played) or 0)
+            local own = D.Amount(r.stats, Stat(q), q.faction)
+            n, played = n and own and n - own or nil, played - (tonumber(r.played) or 0)
         end
     end
-    if played < 60 and n == 0 then return nil end
+    if played < 60 and (n or 0) == 0 then return nil end
     return { n = n, played = math.max(0, played) }
 end
 
@@ -902,13 +973,15 @@ end
 -- The chart
 ---------------------------------------------------------------------------
 -- "30 sessions", "7 of 30 sessions earned honor": what the bars are. `sub` is what the window shows.
+-- The second value is their tally, and the third "7 of 30 sessions", for when there is little room.
 function S.ChartLabel(sub, q)
     local v, kind = sub.view, q.scope == "runs" and "run" or "session"
-    local t = S.Tally(v, kind, q.tab, q.faction)
+    local t = S.Tally(v, kind, Stat(q), q.faction)
     if t.earned < t.count then
-        return Format.Number(t.earned) .. " of " .. plural(t.count, kind) .. " " .. D.GREY .. D.EarnedText(q) .. "|r", t
+        local text = Format.Number(t.earned) .. " of " .. plural(t.count, kind)
+        return text .. " " .. D.GREY .. D.EarnedText(q, t.earned) .. "|r", t, text
     end
-    return plural(t.count, kind) .. (kind == "run" and not v.filter.kind and sub.kind == "range" and " " .. D.GREY .. "in these sessions|r" or ""), t
+    return plural(t.count, kind) .. (kind == "run" and not v.filter.kind and sub.kind == "range" and " " .. D.GREY .. "in these sessions|r" or ""), t, plural(t.count, kind)
 end
 
 -- The tooltip of a bar: the record, its usual, and how it compares with the open one when they can be compared.
@@ -916,7 +989,7 @@ function S.BarLines(sub, e, q)
     local lines, open = D.BarLines(e, q), sub.entry
     local usual = S.UsualOf(sub.view, e, q)
     if usual then
-        lines[#lines + 1] = "Usual" .. (e.kind == "run" and " " .. D.PlaceName(e) or "") .. ": " .. D.Full(q.tab, usual) .. (q.perHour and "/hr" or "")
+        lines[#lines + 1] = "Usual" .. (e.kind == "run" and " " .. D.PlaceName(e) or "") .. ": " .. D.Full(Stat(q), usual) .. (q.perHour and "/hr" or "")
     end
     if not open or open.record == e.record or open.kind ~= e.kind then return lines end
     if e.kind == "run" and not D.SamePlace(D.Place(e.record), D.Place(open.record)) then return lines end

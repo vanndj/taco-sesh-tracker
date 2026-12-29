@@ -36,7 +36,7 @@ end
 
 -- The other records that have this stat, read once per opened tooltip.
 local function othersFor(self, q)
-    local key = q.tab .. (q.faction or "")
+    local key = D.Stat(q) .. (q.faction or "")
     local others = self.peers[key]
     if not others then
         others = {}
@@ -50,13 +50,15 @@ end
 
 -- The rate line: this session or run per hour, and how that compares with the usual. A run is held
 -- against the runs of its name, and says nothing while there are none to hold it against.
-local function rateLine(self, card, tab, faction)
+-- `stat` is the tab's own when left out.
+local function rateLine(self, card, tab, faction, stat)
     local e = self.entry
     local run = e.kind == "run"
-    local q = { tab = tab, faction = faction, perHour = true, scope = run and "runs" or "sessions" }
+    stat = stat or tab
+    local q = { tab = tab, gold = tab == "gold" and stat or nil, faction = faction, perHour = true, scope = run and "runs" or "sessions" }
     local value = D.Value(e, q)
-    card.rate = value and (D.Full(tab, value, COIN) .. grey("/hr")) or Format.NONE
-    if D.Amount(e.record.stats, tab, faction) == 0 then return end
+    card.rate = value and (D.Full(stat, value, COIN) .. grey("/hr")) or Format.NONE
+    if (D.Amount(e.record.stats, stat, faction) or 0) == 0 then return end
     local peers = { e }
     for _, x in ipairs(othersFor(self, q)) do peers[#peers + 1] = x end
     if run then
@@ -157,6 +159,40 @@ function CARDS.rep(self, st, active)
     return card
 end
 
+local function shortMoney(v) return D.Short("gold", v) end
+
+-- Splits a card's bar over the parts that have something, with a line for each.
+local function addParts(card, parts, total, name)
+    local sources = {}
+    for _, part in ipairs(parts) do
+        if part.amount > 0 then sources[#sources + 1] = part end
+    end
+    local stacked = #sources > 1
+    if stacked then card.segments = {} end
+    for i, part in ipairs(sources) do
+        if stacked then card.segments[i] = { share = part.amount / total, color = part.color } end
+        add(card, name and name[part.text] or part.text, D.Full("gold", part.amount, COIN), nil, stacked and part.color or nil)
+    end
+end
+
+-- The gold card of a run at the level cap: what the farm is worth. The other ways to measure it are quiet
+-- lines, never added to it. Mail, repairs and other spending are in History.
+local function farmCard(self, st, active)
+    local farm, earned, net = Stats.FarmValue(st), Stats.Earned(st), Stats.NetGold(st)
+    local card = { name = D.TEXT.farm.name, icon = W.Icon("gold"), total = D.Full("farm", farm, COIN), lines = {} }
+    rateLine(self, card, "gold", nil, "farm")
+    addParts(card, D.Parts(st, "farm"), farm, { Items = "Items (vendor)" })
+    local function quiet(label, amount, rated)
+        return add(card, grey(label), grey(Format.CoinMoney(amount, not rated, COIN)), rated and rateText(amount, active, shortMoney) or nil)
+    end
+    if ns.db.settings.showAuctionValue and (st.auctionValue or 0) > 0 then
+        quiet("At auction prices", Stats.FarmValueAuction(st), true).stack = true
+    end
+    quiet("Gold earned", earned, true).stack = true
+    if net ~= earned then quiet("Net", net) end
+    return card
+end
+
 function CARDS.gold(self, st, active)
     local g = st.gold
     local any = false
@@ -165,19 +201,12 @@ function CARDS.gold(self, st, active)
     local auction = ns.db.settings.showAuctionValue and st.auctionValue or 0
     if not any and g.spent == 0 and lootValue == 0 and auction == 0 then return nil end
 
+    if ns.LiveWindow:InFarmRun(self.entry.record) then return farmCard(self, st, active) end
+
     local earned = D.Amount(st, "gold")
     local card = { name = D.TEXT.gold.name, icon = W.Icon("gold"), total = D.Full("gold", earned, COIN), lines = {} }
     rateLine(self, card, "gold")
-    local sources = {}
-    for _, part in ipairs(D.Parts(st, "gold")) do
-        if part.amount > 0 then sources[#sources + 1] = part end
-    end
-    local stacked = #sources > 1
-    if stacked then card.segments = {} end
-    for i, part in ipairs(sources) do
-        if stacked then card.segments[i] = { share = part.amount / earned, color = part.color } end
-        add(card, part.text, D.Full("gold", part.amount, COIN), nil, stacked and part.color or nil)
-    end
+    addParts(card, D.Parts(st, "gold"), earned)
     local function aside(label, amount)
         if amount ~= 0 then add(card, grey(label), grey(Format.CoinMoney(amount, false, COIN))) end
     end
@@ -191,12 +220,12 @@ function CARDS.gold(self, st, active)
     -- Not part of the gold above: another way to measure the session (see Stats.FarmValue).
     if lootValue > 0 then
         local farm = Stats.FarmValue(st)
-        add(card, "Farm value", D.Full("gold", farm, COIN), rateText(farm, active, function(v) return D.Short("gold", v) end))
+        add(card, "Farm value", D.Full("gold", farm, COIN), rateText(farm, active, shortMoney))
     end
     if auction > 0 then
         local farm = Stats.FarmValueAuction(st)
         add(card, "Farm value (auction)", D.Full("gold", farm, COIN),
-            rateText(farm, active, function(v) return D.Short("gold", v) end)).stack = true
+            rateText(farm, active, shortMoney)).stack = true
     end
     return card
 end

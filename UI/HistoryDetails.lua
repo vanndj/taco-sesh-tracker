@@ -14,6 +14,7 @@ local SWITCH_TOP, PAGE_TOP = 298, 324 -- the switch over the middle column, and 
 -- Both pairs of the switch: only one of "zones" and "run" shows.
 local PAGES = { { key = "breakdown", text = "Breakdown", width = 74 }, { key = "zones", text = "Zones", width = 54 },
     { key = "run", text = "This run", width = 64 } }
+local Stat = D.Stat -- what a query is about
 local TEXT, SMALL = "body", "small"
 local NUMBER, GOLD_NUMBER, COIN = 18, 16, 12 -- sizes of the main number, on the gold tab, and of its coins
 local NO_ZONES_ACTIVITY = { "Zones", "Zones are kept for whole sessions.", "Pick Everything to see them." }
@@ -138,7 +139,7 @@ local function drawRecord(sub, q, peers)
     r.best.entry = best and best.entry or nil
     if not has then
         r.none:SetText(info.none)
-        W.Place(r.none, 0, 58 + down, LEFT_WIDTH, 30)
+        W.Place(r.none, 0, 58 + down, LEFT_WIDTH, 60)
         return
     end
 
@@ -286,7 +287,7 @@ local function fillRow(row, item, height)
     elseif item.color then
         row.swatch:SetColorTexture(item.color[1], item.color[2], item.color[3])
         W.Place(row.swatch, 0, 5, 8, 8)
-        columns(row, height, 14, COLUMN, 34, 78, 70)
+        columns(row, height, 14, COLUMN, item.share and 34 or 0, 78, 70)
     elseif item.faction then
         row.swatch:SetColorTexture(Theme:Color(item.on and "controls.factionOn" or "controls.factionOff"))
         W.Place(row.swatch, 3, 5, 8, 8)
@@ -316,12 +317,13 @@ end
 
 local function isCard(item) return item.entry ~= nil or item.place ~= nil end
 
--- What a card or the line below the cards earned: `v` per hour or in total, as `n` says whether there is any.
-local function amountText(n, v)
-    local q = V.q
-    if n == 0 then return D.GREY .. "none|r" end
+-- What a card or the line below the cards earned: `m` is from HistorySubject.Measure.
+local function amountText(m)
+    local q, v = V.q, S.Value(m, V.q)
+    if not m.known then return D.GREY .. "not recorded|r" end
+    if m.n == 0 then return D.GREY .. "none|r" end
     if v == nil then return Format.NONE end
-    return (v < 0 and D.RED or Theme:Code("text.value")) .. D.Short(q.tab, v) .. (q.perHour and "/hr" or "") .. "|r"
+    return (v < 0 and D.RED or Theme:Code("text.value")) .. D.Short(Stat(q), v) .. (q.perHour and "/hr" or "") .. "|r"
 end
 
 -- The length of a run and how it went.
@@ -347,12 +349,12 @@ local function cardTexts(item)
     if item.place then
         local x = item.place
         item.text, item.share = x.text, S.Plural(x.runs, "run")
-        item.value = amountText(x.m.n, S.Value(x.m, q))
+        item.value = amountText(x.m)
         return x.kind
     end
     local e = item.entry
     local r = e.record
-    local m = S.Measure(S.Of(V.sub.view, e), q.tab, q.faction)
+    local m = S.Measure(S.Of(V.sub.view, e), Stat(q), q.faction)
     if item.dated then
         item.text, item.share = D.When(e), runNote(e)
     else
@@ -361,7 +363,7 @@ local function cardTexts(item)
         local when = start > 0 and (item.day and D.DayShort(e) or date("%H:%M", start)) .. "  " or ""
         item.share = when .. runNote(e)
     end
-    item.value = amountText(m.n, S.Value(m, q))
+    item.value = amountText(m)
     return r.kind
 end
 
@@ -442,7 +444,7 @@ local function fillCard(row, item, height)
 end
 
 local function placeItems(sub, q)
-    local what = q.tab == "rep" and "reputation" or D.TEXT[q.tab].earned
+    local what = q.tab == "rep" and "reputation" or D.TEXT[Stat(q)].earned
     local items = { { head = true, text = "Places by " .. what .. (q.perHour and " per hour" or "") } }
     for _, x in ipairs(S.Places(sub.view, q)) do items[#items + 1] = { place = x } end
     if #items == 1 then
@@ -485,9 +487,9 @@ local function sessionItems(sub, q)
     items[1].value = Format.Number(runs)
     local rest = S.Outside(whole or { record = session }, q)
     if rest then
-        local value = D.GREY .. "none|r"
-        if rest.n ~= 0 then
-            value = (rest.n < 0 and D.RED or "") .. D.Short(q.tab, rest.n) .. (rest.n < 0 and "|r" or "") .. (q.perHour and " in total" or "")
+        local value = D.GREY .. (rest.n and "none|r" or "not recorded|r")
+        if rest.n and rest.n ~= 0 then
+            value = (rest.n < 0 and D.RED or "") .. D.Short(Stat(q), rest.n) .. (rest.n < 0 and "|r" or "") .. (q.perHour and " in total" or "")
         end
         items[#items + 1] = { outside = true, text = "Outside the runs", share = Format.Duration(rest.played), value = value }
     end
@@ -565,7 +567,7 @@ function V:Draw(sub, q, peers)
     local about = sub.record or covered
 
     local page = drawSwitch(self, sub, q)
-    if self.shownAbout ~= about or self.shownTab ~= q.tab or self.shownPage ~= page then self.breakdown.offset = 0 end
+    if self.shownAbout ~= about or self.shownTab ~= Stat(q) or self.shownPage ~= page then self.breakdown.offset = 0 end
     if page == "zones" then
         self.breakdown:Set(ns.HistoryZones.Page(sub, q))
     elseif page == "run" then
@@ -589,7 +591,7 @@ function V:Draw(sub, q, peers)
     end
     local height = range and HEIGHT or SHORT_HEIGHT
     self.runs:SetArea(TOP, height)
-    local moved = self.shownListed ~= listed or self.shownTab ~= q.tab
+    local moved = self.shownListed ~= listed or self.shownTab ~= Stat(q)
     if moved then self.runs.offset = 0 end
     self.runs:Set(items)
     local open = sub.kind == "run" and sub.record or nil
@@ -598,5 +600,5 @@ function V:Draw(sub, q, peers)
             if item.on then self.runs:Reveal(i, math.floor((height - 20) / (CARD + CARD_GAP))) end
         end
     end
-    self.shownAbout, self.shownTab, self.shownPage, self.shownListed, self.shownOpen = about, q.tab, page, listed, open
+    self.shownAbout, self.shownTab, self.shownPage, self.shownListed, self.shownOpen = about, Stat(q), page, listed, open
 end

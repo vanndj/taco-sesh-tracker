@@ -213,7 +213,7 @@ test("the menu offers the big number choices and marks the current one", functio
         for _, item in ipairs(ns.LiveWindow:MenuItems()) do if item.choices then return item.choices, item.text end end
     end
     local list, title = choices()
-    eq(title, "Big number"); eq(#list, 6); eq(list[6].text, "Farm value"); eq(list[1].text, "Automatic"); eq(list[5].text, "Reputation")
+    eq(title, "Big number"); eq(#list, 7); eq(list[6].text, "Farm value"); eq(list[7].text, "Farm value (auction)"); eq(list[1].text, "Automatic"); eq(list[5].text, "Reputation")
     eq(list[1].checked(), true); eq(list[3].checked(), false)
     list[3].func(); eq(TacoSeshDB.settings.live.hero, "gold"); eq(list[3].checked(), true); eq(list[1].checked(), false)
     ok(plain(ns.LiveWindow.lines.heroUnit:GetText()):find("gold / hr <pin>"))
@@ -236,7 +236,7 @@ test("the menu uses a radio submenu, or plain marked items on an older client", 
         build(nil, root)
     end }
     ns.LiveWindow:OpenMenu({})
-    eq(#radios, 21) -- six for the big number, one per theme
+    eq(#radios, 22) -- seven for the big number, one per theme
     eq(radios[1][2](), true); radios[4][3](); eq(TacoSeshDB.settings.live.hero, "honor")
     ok(table.concat(buttons, ","):find("Big number"))
     MenuUtil = nil; local menu
@@ -267,13 +267,13 @@ local function greyed(ns)
 end
 
 test("XP is greyed at max level only", function()
-    local ns = boot(setup(20)); local s = session(ns); s.stats.honor = 5; ns:Fire("REP", AD, "Argent Dawn", 10)
+    local ns = boot(setup(20)); local s = session(ns); s.stats.honor, s.stats.auctionValue = 5, 0; ns:Fire("REP", AD, "Argent Dawn", 10)
     eq(greyed(ns), "")
     mock.level = 60; eq(greyed(ns), "XP")
 end)
 
 test("Honor and Reputation are greyed until this session earns some", function()
-    local ns = boot(setup(20)); local s = session(ns)
+    local ns = boot(setup(20)); local s = session(ns); s.stats.auctionValue = 0
     eq(greyed(ns), "Honor,Reputation")
     s.stats.honor = 5; eq(greyed(ns), "Reputation")
     ns:Fire("REP", AD, "Argent Dawn", 10); eq(greyed(ns), "")
@@ -347,7 +347,7 @@ test("the EasyMenu fallback greys them too", function()
     for _, item in ipairs(menu) do
         if item.disabled then eq(item.disabled, 1); disabled[#disabled + 1] = item.text end
     end
-    eq(table.concat(disabled, ","), "Big number: XP,Big number: Honor,Big number: Reputation")
+    eq(table.concat(disabled, ","), "Big number: XP,Big number: Honor,Big number: Reputation,Big number: Farm value (auction)")
 end)
 
 test("the tooltip has honor and reputation cards once earned", function()

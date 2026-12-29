@@ -345,7 +345,7 @@ test("bar sources and the chart's short numbers", function()
     local D, e = world({ { xp = { quest = 3, kill = 2 }, gold = { vendor = 5, quest = 6, loot = 7 } } })
     local p = D.Parts(e[1].record.stats, "xp"); eq(p[1].amount, 3); eq(p[2].amount, 2); eq(p[3].amount, 0)
     p = D.Parts(e[1].record.stats, "gold"); eq(p[1].text, "Vendor"); eq(p[2].text, "Quests"); eq(p[3].text, "Looted"); eq(p[3].amount, 7)
-    eq(D.Short("gold", 126000), "13g"); eq(D.Short("gold", 4500), "45s"); eq(D.Short("gold", 7), "7c"); eq(D.Short("gold", 0), "0")
+    eq(D.Short("gold", 126000), "12g"); eq(D.Short("gold", 4500), "45s"); eq(D.Short("gold", 7), "7c"); eq(D.Short("gold", 0), "0")
     eq(D.Short("honor", 3300), "3.3k"); eq(D.Short("rep", -811), "-811"); eq(D.Short("honor", nil), "—")
 end)
 
@@ -579,7 +579,7 @@ test("a run still being played says so", function()
     ns.char.current = e[1].session
     eq(runPage(D, e, e[2]), "This match\nResult | In progress\n" .. at("5:00") .. "\nDeaths | 0\nThis match isn't in the times below.\n"
         .. "All your Warsong Gulch runs\nRuns | 1\nWon / lost | 0 / 0\nWon, lost or drawn: 0 of 1.\nShortest match | not recorded")
-    eq(runPage(D, e, e[3]), "This run\nResult | In progress\n" .. at("5:00") .. "\nDeaths | 0\n"
+    eq(runPage(D, e, e[3]), "This run\nResult | In progress\n" .. at("5:00", "\nFarm value | 0") .. "\nDeaths | 0\n"
         .. "All your Farming runs\nRuns | 1\nA manual run doesn't tell if it was finished.")
     e[2].record.result = "loss" -- the match is over, still inside
     ok(runPage(D, e, e[2]):find("Result | Lost", 1, true), runPage(D, e, e[2]))
@@ -595,21 +595,21 @@ test("the run page of a dungeon: this run, its bosses, then every run", function
     local D, e = runs({ dungeon("Deadmines", 36, { kills = VC, min = 30 }), dungeon("Deadmines", 36, { kills = VC, min = 20 }),
         dungeon("Deadmines", 36, { kills = { { "Sneed" }, { "Gilnid", 75 } } }) })
     local place = "All your Deadmines runs\nRuns | 3\nFinished | 2\nBest time | 20:00\nAverage time | 25:00"
-    eq(runPage(D, e, e[2]), "This run\nResult | Full clear\n" .. at("30:00", "\nAgainst your average | 5:00 slower") .. "\nDeaths | 0\n"
+    eq(runPage(D, e, e[2]), "This run\nResult | Full clear\n" .. at("30:00", "\nAgainst your average | 5:00 slower\nFarm value | 0") .. "\nDeaths | 0\n"
         .. "Bosses\nRhahk'Zor | 1:40\nSneed | 3:20\nGilnid | 5:00\nMr. Smite | 6:40\nCaptain Greenskin | 8:20\nEdwin VanCleef | 15:00\n" .. place)
-    eq(runPage(D, e, e[4]), "This run\n" .. at("1:00:00") .. "\nDeaths | 0\nThis run isn't in the times below.\n"
+    eq(runPage(D, e, e[4]), "This run\n" .. at("1:00:00", "\nFarm value | 0") .. "\nDeaths | 0\nThis run isn't in the times below.\n"
         .. "Bosses\nSneed | —\nGilnid | 1:15\n" .. place)
     eq(D.RunPage(e, e[1]), nil)
 end)
 
 test("the run page of a manual run, a dungeon without data, and a record without times", function()
     local D, e = runs({ { name = "Farming", kind = "manual", min = 75 }, { name = "Stockade", kind = "dungeon" } })
-    eq(runPage(D, e, e[2]), "This run\n" .. at("1:15:00") .. "\nDeaths | 0\n"
+    eq(runPage(D, e, e[2]), "This run\n" .. at("1:15:00", "\nFarm value | 0") .. "\nDeaths | 0\n"
         .. "All your Farming runs\nRuns | 1\nA manual run doesn't tell if it was finished.")
-    eq(runPage(D, e, e[3]), "This run\n" .. at("1:00:00") .. "\nDeaths | 0\nThis run isn't in the times below.\n"
+    eq(runPage(D, e, e[3]), "This run\n" .. at("1:00:00", "\nFarm value | 0") .. "\nDeaths | 0\nThis run isn't in the times below.\n"
         .. "Bosses\nNo boss kills recorded.\nAll your Stockade runs\nRuns | 1\nBest time | not recorded")
     e[3].record.start, e[3].record.played = nil, nil
-    eq(runPage(D, e, e[3]), "This run\nDeaths | 0\nThis run isn't in the times below.\n"
+    eq(runPage(D, e, e[3]), "This run\nFarm value | 0\nDeaths | 0\nThis run isn't in the times below.\n"
         .. "Bosses\nNo boss kills recorded.\nAll your Stockade runs\nRuns | 1\nBest time | not recorded")
 end)
 

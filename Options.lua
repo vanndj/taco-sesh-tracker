@@ -97,7 +97,8 @@ Options:Add({ key = "notableQuality", type = "dropdown", name = "Lowest quality 
     end })
 Options:Add({ key = "showAuctionValue", type = "checkbox", name = "Show auction value", default = true,
     tooltip = "Farm value (auction): farm value with looted items at Auctionator's last scanned prices, "
-        .. "before the auction house cut. An estimate. Needs Auctionator. Turning this off only hides the line.",
+        .. "before the auction house cut. An estimate. Needs Auctionator. Turning this off hides it everywhere, "
+        .. "also as the big number and in History. It is still recorded.",
     get = function() return ns.db.settings.showAuctionValue == true end,
     set = function(on)
         ns.db.settings.showAuctionValue = on == true
@@ -262,7 +263,10 @@ local function refresh(key)
     if Options.category and byKey[key] and Options.applying ~= key then Settings.NotifyUpdate(variableOf(key)) end
 end
 
-ns:On("SETTING_CHANGED", refresh)
+ns:On("SETTING_CHANGED", function(key)
+    refresh(key)
+    if key == "showAuctionValue" then refresh("hero") end -- without it the auction choice is greyed
+end)
 ns:On("THEME_CHANGED", function() refresh("theme") end)
 -- What a pin can show starts over. A closed session fires this with none, just before the next one.
 ns:On("SESSION_CHANGED", function(s) if s then refresh("hero") end end)

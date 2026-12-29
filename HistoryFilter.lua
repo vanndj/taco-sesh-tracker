@@ -241,10 +241,10 @@ end
 local function liveKey(v, q, e)
     local parts = {}
     for i, x in ipairs(v.live or {}) do
-        parts[i] = (D.Amount(x.record.stats, q.tab, q.faction) ~= 0 and "+" or "-") .. (D.Value(x, q) and "+" or "-")
+        parts[i] = (D.Has(x.record, q) and "+" or "-") .. (D.Value(x, q) and "+" or "-")
             .. (e and e.kind == "run" and x.kind == "run" and D.PlaceLabel(D.Place(x.record)) or "")
     end
-    return table.concat({ q.tab, tostring(q.faction), tostring(q.perHour), q.scope, table.concat(parts, "/") }, "|")
+    return table.concat({ D.Stat(q), tostring(q.faction), tostring(q.perHour), q.scope, table.concat(parts, "/") }, "|")
 end
 
 -- HistoryData.Pool for a view.

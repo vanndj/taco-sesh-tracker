@@ -170,7 +170,7 @@ test("the gold card splits repairs from other spending and ends with farm value"
     g.vendor, g.quest, g.loot, g.mail, g.other, g.spent, g.repairs = 41000, 18000, 8600, 797, 300, 14500, 9000
     s.stats.lootValue = 100000
     local card = tip(ns, "gold")
-    has(card, "Repairs | 90"); has(card, "Other spending | 55"); hasNot(card, "Spent"); has(card, "Net"); has(card, "Farm value | 12 66 | 13g/hr")
+    has(card, "Repairs | 90"); has(card, "Other spending | 55"); hasNot(card, "Spent"); has(card, "Net"); has(card, "Farm value | 12 66 | 12g/hr")
     g.repairs, s.stats.lootValue = 0, 0; card = tip(ns, "gold")
     has(card, "Spent | 1 45"); hasNot(card, "Repairs"); hasNot(card, "Farm value")
     g.repairs, s.stats.lootValue = nil, nil; card = tip(ns, "gold")

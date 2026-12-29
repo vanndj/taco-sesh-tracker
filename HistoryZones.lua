@@ -7,12 +7,15 @@ ns.HistoryZones = P
 local Stats, Format, D, T, Z = ns.Stats, ns.Format, ns.HistoryData, ns.Totals, ns.Zones
 
 -- What zones are ranked by on a tab: a counter and the time it was recorded in. The other tabs' stats
--- aren't kept by zone.
+-- aren't kept by zone. Gold is ranked by farm value, also while the tab measures gold earned (see the tip), and at auction
+-- prices only when it measures that.
 local RANKED = {
     xp = { field = "xp", time = Z.Active, head = "XP" },
     gold = { field = "farm", time = function(rec) return rec.farmTime or 0 end, head = "Farm value",
         tip = { "Farm value", "Looted coin, quest gold, and looted items", "at vendor price. Gold from selling is left out: you", "sell in town, not where you earned it." } },
+    auction = { field = "auction", time = function(rec) return rec.auctionTime or 0 end, head = "Farm value (auction)", tip = D.AUCTION_TIP },
 }
+local function rankedBy(q) return RANKED[D.Stat(q)] or RANKED[q.tab] end
 
 -- What isn't a zone, in the order shown.
 local ELSEWHERE = {
@@ -93,7 +96,7 @@ end
 
 -- Adds the rows of a sum's places, in the form of HistoryData.Breakdown; `time` is what was played there.
 local function list(rows, zones, q)
-    local tab, by = q.tab, RANKED[q.tab]
+    local tab, by = q.tab, rankedBy(q)
     local function head(text, tip) rows[#rows + 1] = { head = true, text = text, tip = tip } end
     local function valueOf(rec)
         if by.time(rec) <= 0 and Z.Active(rec) > 0 then return nil end -- not recorded
@@ -136,7 +139,8 @@ local function list(rows, zones, q)
     for _, x in ipairs(ELSEWHERE) do
         local rec = zones[x.key]
         -- The rest can be nothing but the time or an auction value that a run didn't record.
-        if rec and (x.key ~= Z.REST or rec.played or rec.xp or rec.kills or rec.deaths or rec.gold or rec.farm) then
+        if rec and (x.key ~= Z.REST or rec.played or rec.xp or rec.kills or rec.deaths or rec.gold or rec.farm
+            or by.field == "auction" and rec.auction) then
             if not any then head("Elsewhere") end
             any = true
             row(x.text, rec, true, x.tip)

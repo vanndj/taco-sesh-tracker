@@ -2,8 +2,11 @@
 -- frames. Nothing here changes a saved record.
 --
 -- An entry is { kind = "session" or "run", record, session, current }.
--- A query `q` is what the window is set to: { tab, faction, perHour, scope = "sessions" or "runs" }, `scope`
--- being what the bars are.
+-- A query `q` is what the window is set to: { tab, faction, gold, perHour, scope = "sessions" or "runs" }, `scope`
+-- being what the bars are. `gold` is what the gold tab measures: "gold" (earned, also when nil), "farm" (farm
+-- value) or "auction" (the same at auction prices).
+--
+-- A stat is a tab, or one of the gold tab's other two measures: see D.Stat. Those two can be unknown (nil) in a record.
 local _, ns = ...
 local D = {}
 ns.HistoryData = D
@@ -31,8 +34,17 @@ local TEXT = {
     rep = { name = "Reputation", unit = "rep", earned = "this rep", none = "reputation" },
     loot = { name = "Loot", unit = "items", earned = "loot", none = "loot" },
     jumps = { name = "Jumps", unit = "jumps", earned = "jumps", none = "jumps" },
+    -- Nobody "earns" these: `have` is what a record has. `whole` is the unit in total, `short` the name where there is little room.
+    farm = { name = "Farm value", unit = "farm", whole = "farm value", earned = "farm value", none = "farm value", have = "a farm value" },
+    auction = { name = "Farm value (auction)", short = "At auction", unit = "auction", whole = "at auction", earned = "auction value",
+        none = "auction value", have = "an auction value" },
 }
 D.TEXT = TEXT
+local MONEY = { gold = true, farm = true, auction = true }
+
+-- The stat a query is about.
+function D.Stat(q) return q.tab == "gold" and q.gold or q.tab end
+local Stat = D.Stat
 
 local KINDS = {
     battleground = { name = "Battleground", title = "Battlegrounds" },
@@ -303,35 +315,51 @@ local PARTS = {
     rep = { "Reputation" },
     loot = { "Items" },
     jumps = { "Jumps" },
+    farm = { "Items", "Quests", "Looted coin" },
+    auction = { "Items", "Quests", "Looted coin" },
 }
-local SOURCES = { xp = { "quest", "kill", "other" }, gold = { "vendor", "quest", "loot" } }
+local function xpFrom(k) return function(stats) return stats.xp[k] end end
+local function goldFrom(k) return function(stats) return stats.gold[k] end end
+local SOURCES = {
+    xp = { xpFrom("quest"), xpFrom("kill"), xpFrom("other") }, gold = { goldFrom("vendor"), goldFrom("quest"), goldFrom("loot") },
+    farm = { function(stats) return stats.lootValue or 0 end, goldFrom("quest"), goldFrom("loot") },
+    auction = { function(stats) return stats.auctionValue or 0 end, goldFrom("quest"), goldFrom("loot") },
+}
 
-function D.Amount(stats, tab, faction)
-    if tab == "xp" then return Stats.TotalXP(stats) end
-    if tab == "honor" then return stats.honor end
-    if tab == "gold" then return Stats.Earned(stats) end
-    if tab == "loot" then return stats.loot.count end
-    if tab == "jumps" then return stats.jumps end
+-- How much of a stat a counter set holds. nil: it wasn't recorded, which only "farm" and "auction" can be.
+function D.Amount(stats, stat, faction)
+    if stat == "xp" then return Stats.TotalXP(stats) end
+    if stat == "honor" then return stats.honor end
+    if stat == "gold" then return Stats.Earned(stats) end
+    if stat == "farm" then return Stats.FarmValue(stats) end
+    if stat == "auction" then return Stats.FarmValueAuction(stats) end
+    if stat == "loot" then return stats.loot.count end
+    if stat == "jumps" then return stats.jumps end
     local f = faction and stats.rep[faction]
     return f and f.net or 0
 end
 local Amount = D.Amount
 
--- { text, color, amount } per source. Without `stats`, just the names and colors.
-function D.Parts(stats, tab, faction)
+-- Whether a record has any of what a query is about; not when that is unknown.
+function D.Has(record, q) return (Amount(record.stats, Stat(q), q.faction) or 0) ~= 0 end
+local Has = D.Has
+
+-- { text, color, amount } per source. Without `stats`, just the names and colors. For the farm values, only of
+-- a counter set that recorded them: over several it has the coin of the others too.
+function D.Parts(stats, stat, faction)
     local list = {}
-    for i, name in ipairs(PARTS[tab]) do
-        local source = SOURCES[tab] and SOURCES[tab][i]
-        list[i] = { text = name, color = ns.Theme:RGB("bars.parts." .. tab .. "." .. i),
-            amount = stats and (source and stats[tab][source] or Amount(stats, tab, faction)) or 0 }
+    for i, name in ipairs(PARTS[stat]) do
+        local source = SOURCES[stat] and SOURCES[stat][i]
+        list[i] = { text = name, color = ns.Theme:RGB("bars.parts." .. stat .. "." .. i),
+            amount = stats and (source and source(stats) or Amount(stats, stat, faction)) or 0 }
     end
     return list
 end
 
--- What a record's bar shows: the amount per hour (nil under a minute of play) or in total.
+-- What a record's bar shows: the amount per hour (nil under a minute of play) or in total. nil when unknown.
 function D.Value(e, q)
-    local n = Amount(e.record.stats, q.tab, q.faction)
-    if q.perHour then return Stats.PerHour(n, Stats.Active(e.record)) end
+    local n = Amount(e.record.stats, Stat(q), q.faction)
+    if n and q.perHour then return Stats.PerHour(n, Stats.Active(e.record)) end
     return n
 end
 local Value = D.Value
@@ -349,27 +377,28 @@ end
 -- Text of a number
 ---------------------------------------------------------------------------
 -- In full: "1,234", or money with coin icons. Losses are red.
-function D.Full(tab, v, size)
+function D.Full(stat, v, size)
     if v == nil then return Format.NONE end
-    local text = tab == "gold" and Format.CoinMoney(round(v), false, size) or Format.Number(v)
+    local text = MONEY[stat] and Format.CoinMoney(round(v), false, size) or Format.Number(v)
     return round(v) < 0 and (RED .. text .. "|r") or text
 end
 
--- To fit over a bar: "3.3k", "13g", "5.3g", "45s".
-function D.Short(tab, v)
+-- To fit over a bar: "3.3k", "12g", "5.3g", "45s". Money is cut off, not rounded, like the coins of a full amount:
+-- 82g 55s is "82g" everywhere, on the live window too.
+function D.Short(stat, v)
     if v == nil then return Format.NONE end
     v = round(v)
-    if tab ~= "gold" then return Format.Short(v) end
-    local a = math.abs(v)
-    if a >= 99500 then return (v < 0 and "-" or "") .. round(a / 10000) .. "g" end
-    if a >= 9950 then return (string.format("%s%.1f", v < 0 and "-" or "", math.floor(a / 1000 + 0.5) / 10):gsub("%.0$", "")) .. "g" end
-    if a >= 100 then return round(v / 100) .. "s" end
+    if not MONEY[stat] then return Format.Short(v) end
+    local a, sign = math.abs(v), v < 0 and "-" or ""
+    if a >= 100000 then return sign .. math.floor(a / 10000) .. "g" end
+    if a >= 10000 then return sign .. (string.format("%.1f", math.floor(a / 1000) / 10):gsub("%.0$", "")) .. "g" end
+    if a >= 100 then return sign .. math.floor(a / 100) .. "s" end
     return v == 0 and "0" or (v .. "c")
 end
 
 -- An amount with its sign, green or red.
-function D.Signed(tab, v)
-    local text = tab == "gold" and Format.CoinMoney(v, true) or Format.Signed(v)
+function D.Signed(stat, v)
+    local text = MONEY[stat] and Format.CoinMoney(v, true) or Format.Signed(v)
     return (v < 0 and RED or GREEN) .. text .. "|r"
 end
 
@@ -397,8 +426,7 @@ function D.Pool(entries, q)
     local bars, total, earned = {}, 0, 0
     local function take(e)
         total = total + 1
-        local has = Amount(e.record.stats, q.tab, q.faction) ~= 0
-        if not has then return end
+        if not Has(e.record, q) then return end
         earned = earned + 1
         if Value(e, q) then bars[#bars + 1] = e end
     end
@@ -452,16 +480,20 @@ end
 
 -- The word after "earned"; without a faction there is no "this rep" to speak of.
 function D.EarnedWord(q)
-    return q.tab == "rep" and not q.faction and "reputation" or TEXT[q.tab].earned
+    return q.tab == "rep" and not q.faction and "reputation" or TEXT[Stat(q)].earned
 end
 
--- "earned honor"; jumps aren't earned.
-function D.EarnedText(q) return (q.tab == "jumps" and "had " or "earned ") .. D.EarnedWord(q) end
+-- "earned honor", of `n` records; jumps aren't earned, and a farm value is something a record has.
+function D.EarnedText(q, n)
+    local have = TEXT[Stat(q)].have
+    if have then return (n == 1 and "has " or "have ") .. have end
+    return (q.tab == "jumps" and "had " or "earned ") .. D.EarnedWord(q)
+end
 
 -- "7 of 29 earned honor", when some have no bar.
 function D.EarnedNote(q, total, earned)
     if earned == 0 or earned == total then return nil end
-    return earned .. " of " .. total .. " " .. D.EarnedText(q)
+    return earned .. " of " .. total .. " " .. D.EarnedText(q, earned)
 end
 
 -- Why there are no bars. `part`: the chart covers a filter or all characters, not one character's whole history.
@@ -472,6 +504,12 @@ function D.EmptyChart(q, total, earned, part)
     end
     if total == 0 then return runs and "No dungeon or battleground runs yet" or "No sessions yet" end
     if earned > 0 then return "Less than a minute of active play, too soon for a rate" end
+    local have = TEXT[Stat(q)].have
+    if have then
+        local what = runs and "run" or "session"
+        if total == 1 then return (part and "This " or "Your only ") .. what .. " doesn't have " .. have end
+        return "None of " .. (part and "these " or "your ") .. total .. " " .. what .. "s have " .. have
+    end
     if part then
         local what = runs and "run" or "session"
         return (total == 1 and "This " .. what .. " hasn't earned " or "None of these " .. total .. " " .. what .. "s earned ") .. D.EarnedWord(q)
@@ -506,7 +544,7 @@ function D.BarLines(e, q)
     local lines = {
         D.Title(e),
         dayAndTime(e) .. ", " .. Format.Played(r) .. (e.kind == "run" and D.ResultText(e) or ""),
-        TEXT[q.tab].name .. ": " .. D.Full(q.tab, Value(e, q)) .. (q.perHour and "/hr" or ""),
+        TEXT[Stat(q)].name .. ": " .. D.Full(Stat(q), Value(e, q)) .. (q.perHour and "/hr" or ""),
     }
     if D.IsShort(e, q) then lines[4] = under10(e) .. ", so it doesn't set the scale." end
     if e.who then table.insert(lines, 2, e.who) end
@@ -519,7 +557,7 @@ function D.PickRun(entries, e, q)
     local newest, newestWith
     for _, x in ipairs(entries) do
         if x.kind == "run" then
-            local has = Amount(x.record.stats, q.tab, q.faction) ~= 0
+            local has = Has(x.record, q)
             if has and e and x.session == e.session then return x end
             -- Later runs of the same session are newer than the ones before them.
             if not newest or newest.session == x.session then newest = x end
@@ -779,6 +817,7 @@ local function thisRun(e, s, line)
         local d = round(played(r)) - round(s.average) -- as the two read on the page
         line("Against your average", d == 0 and "same" or clock(math.abs(d)) .. (d < 0 and " faster" or " slower"))
     end
+    if not pvp then line("Farm value", Stats.FarmValue(st) and D.Full("farm", Stats.FarmValue(st)) or GREY .. "not recorded|r") end
     local began = ns.Totals.Time(r.start)
     if began and began > 0 then line("Started", date("%H:%M", began)) end
     if pvp then
@@ -787,6 +826,25 @@ local function thisRun(e, s, line)
         if st.killingBlows > 0 then line("Killing blows", Format.Number(st.killingBlows)) end
     end
     if st.deaths then line("Deaths", Format.Number(st.deaths)) end
+end
+
+-- The farm value of all runs of a run's place: { known, average, best }, how many recorded one and the rates per hour.
+-- As with every usual, longer runs weigh more; the best is never a short one.
+local function farmOf(entries, e)
+    local q, place = { tab = "gold", gold = "farm", perHour = true }, D.Place(e.record)
+    local known, best = 0, nil
+    for _, x in ipairs(entries) do
+        if x.kind == "run" and Stats.FarmValue(x.record.stats) and samePlace(place, D.Place(x.record)) then
+            known = known + 1
+            local rate = Value(x, q)
+            if rate and rate > 0 and not D.IsShort(x, q) then best = math.max(best or rate, rate) end
+        end
+    end
+    local sum, time = 0, 0
+    for _, x in ipairs(D.Peers(entries, e, q)) do
+        if Value(x, q) then sum, time = sum + Stats.FarmValue(x.record.stats), time + Stats.Active(x.record) end
+    end
+    return { known = known, average = Stats.PerHour(sum, time), best = best }
 end
 
 -- Rows of the middle column's second page, in the form of D.Breakdown: the run itself, the bosses
@@ -829,6 +887,15 @@ function D.RunPage(entries, e)
         local known = s.wins + s.losses + s.draws
         if known < s.runs then note("Won, lost or drawn: " .. Format.Number(known) .. " of " .. Format.Number(s.runs) .. ".") end
     end
+    if not pvp then
+        local farm = farmOf(entries, e)
+        if farm.average then line("Average farm value", D.Short("farm", farm.average) .. "/hr") end
+        if farm.best then line("Best farm value", D.Short("farm", farm.best) .. "/hr") end
+        if farm.known < s.runs then
+            note(farm.known == 0 and "Farm value not recorded in these runs."
+                or "Farm value recorded in " .. Format.Number(farm.known) .. " of " .. Format.Number(s.runs) .. " runs.")
+        end
+    end
     if not (pvp or instance) then
         note("A manual run doesn't tell if it was finished.")
         return rows
@@ -853,7 +920,7 @@ function D.Peers(entries, e, q)
     local list, place = {}, D.Place(e.record)
     for _, x in ipairs(entries) do
         if x.kind == e.kind and (e.kind == "session" or samePlace(place, D.Place(x.record)))
-            and Amount(x.record.stats, q.tab, q.faction) ~= 0 then
+            and Has(x.record, q) then
             list[#list + 1] = x
         end
     end
@@ -866,7 +933,7 @@ function D.Usual(peers, q)
     local sum, time, n = 0, 0, 0
     for _, e in ipairs(peers) do
         if Value(e, q) then
-            sum, time, n = sum + Amount(e.record.stats, q.tab, q.faction), time + Stats.Active(e.record), n + 1
+            sum, time, n = sum + Amount(e.record.stats, Stat(q), q.faction), time + Stats.Active(e.record), n + 1
         end
     end
     if n < 2 then return nil, n end
@@ -882,9 +949,9 @@ function D.Compare(e, q, peers, unnamed)
     local run = e.kind == "run" and not unnamed
     if not usual then
         if not run then return GREY .. "The only session with " .. D.EarnedWord(q) .. "|r" end
-        return GREY .. "No other " .. D.PlaceName(e) .. " run with " .. TEXT[q.tab].earned .. " yet|r"
+        return GREY .. "No other " .. D.PlaceName(e) .. " run with " .. TEXT[Stat(q)].earned .. " yet|r"
     end
-    if usual <= 0 or v < 0 then return nil end
+    if usual <= 0 or not v or v < 0 then return nil end
     local percent = round((v / usual - 1) * 100)
     local yours = run and (whose(e) .. " usual " .. D.PlaceName(e)) or e.name and whose(e) .. " usual" or "usual"
     if percent == 0 then return "Right at " .. ((run or e.name) and yours or "your usual") end
@@ -910,15 +977,15 @@ function D.Rank(e, q, peers)
     end
     if count < 2 or (rank > 1 and rank > count / 2) then return nil end
     return (rank == 1 and whose(e, true) .. " best" or (e.name and whose(e) .. " " or "") .. (D.Ordinal(rank) .. " best")) .. " of " .. count .. " " .. noun(e)
-        .. " with " .. TEXT[q.tab].earned .. (count < #peers and ", 10 min or longer" or "")
+        .. " with " .. TEXT[Stat(q)].earned .. (count < #peers and ", 10 min or longer" or "")
 end
 
 -- Explains the dashed line.
 function D.UsualLines(e, q, peers)
     local usual, n = D.Usual(peers, q)
     return {
-        whose(e, true) .. " usual: " .. D.Full(q.tab, usual) .. (q.perHour and " an hour." or "."),
-        "The average of the " .. n .. " " .. noun(e) .. " that earned " .. TEXT[q.tab].earned .. "."
+        whose(e, true) .. " usual: " .. D.Full(Stat(q), usual) .. (q.perHour and " an hour." or "."),
+        "The average of the " .. n .. " " .. noun(e) .. " that " .. D.EarnedText(q) .. "."
             .. (q.perHour and " Longer ones count for more." or "") .. " The rest don't pull it down.",
     }
 end

@@ -137,6 +137,8 @@ TacoSeshThemes["default"] = {
             rep = { { 0.25, 0.68, 0.35 } },
             loot = { { 0.37, 0.58, 0.78 } },
             jumps = { { 0.30, 0.72, 0.68 } },
+            farm = { "5e94c7", "c46a1e", "a89a78" }, -- farm value: items, quests, coin
+            auction = { "5e94c7", "c46a1e", "a89a78" },
         },
         loss = { 0.82, 0.22, 0.17 },
         selected = { "ffc45c", 0.16 },

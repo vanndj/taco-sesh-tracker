@@ -82,6 +82,24 @@ local function makeBar(plot)
     return bar
 end
 
+-- A dropdown in the line of controls. `items()` are for W.Menu.
+local function makeDrop(f, tip, items)
+    local drop = W.Button(f, 180, 22, "", "controls.dropdownFill", "controls.dropdownBorder")
+    drop.label:SetJustifyH("LEFT")
+    drop.label:ClearAllPoints()
+    drop.label:SetPoint("LEFT", 8, 0)
+    drop.triangle = W.Triangle(drop, "down", 4)
+    drop.triangle:SetPoint("RIGHT", -8, 0)
+    W.Tooltip(drop, tip)
+    drop:SetScript("OnClick", function(b) W.Menu(b, items(), "TacoSeshHistoryMenu") end)
+    return drop
+end
+
+local function placeDrop(drop, x, width)
+    W.Place(drop, x, CONTROLS - 1, width, 22)
+    W.Face(drop, "controls.artDropdown", { drop.triangle })
+end
+
 local function makeHeader(self, f)
     self.heading = W.Text(f, "body")
     self.legend = {}
@@ -96,26 +114,28 @@ local function makeHeader(self, f)
         self.legend[i] = key
     end
 
-    local drop = W.Button(f, 180, 22, "", "controls.dropdownFill", "controls.dropdownBorder")
-    drop.label:SetJustifyH("LEFT")
-    drop.label:ClearAllPoints()
-    drop.label:SetPoint("LEFT", 8, 0)
-    drop.triangle = W.Triangle(drop, "down", 4)
-    drop.triangle:SetPoint("RIGHT", -8, 0)
-    W.Tooltip(drop, function(self)
+    self.faction = makeDrop(f, function(self)
         local name = W.IsCut(self.label) and self.label:GetText()
         return { name or "Faction", "The tab, the chart and the lists follow it." }
-    end)
-    drop:SetScript("OnClick", function(b)
+    end, function()
         local items = {}
         for i, faction in ipairs(C.factions or {}) do
             local on = faction.id == C.q.faction
             items[i] = { text = on and (Theme:Code("text.menuActive") .. faction.name .. "|r") or faction.name, on = on,
                 func = function() ns.History:SetFaction(faction.id) end }
         end
-        W.Menu(b, items, "TacoSeshHistoryMenu")
+        return items
     end)
-    self.faction = drop
+    self.gold = makeDrop(f, function()
+        return { "What gold is measured by", "Gold earned is money from vendors, quests and loot. Farm value is coin,",
+            "quests and what the looted items were worth, sold or not.", "The tab, the chart and the lists follow it." }
+    end, function()
+        local items = {}
+        for i, key in ipairs(ns.HistorySubject.GoldMeasures(C.sub.view, C.q.scope)) do
+            items[i] = { text = D.TEXT[key].name, on = key == C.q.gold, func = function() ns.History:SetGold(key) end }
+        end
+        return items
+    end)
 
     local x
     self.mode, x = segments(f, RIGHT, CONTROLS, { { key = "hour", text = "Per hour", width = 64 }, { key = "total", text = "Total", width = 48 } },
@@ -142,7 +162,7 @@ local function usualTip()
     -- A run's place is only named when the value is certainly of that place.
     local place = e.kind == "run" and (C.usualOpen or C.sub.view.filter.place) and " " .. D.PlaceName(e) or ""
     return {
-        (owner or "Your") .. " usual" .. place .. ": " .. D.Full(q.tab, C.usualValue) .. (q.perHour and " an hour" or ""),
+        (owner or "Your") .. " usual" .. place .. ": " .. D.Full(D.Stat(q), C.usualValue) .. (q.perHour and " an hour" or ""),
         "The average of all " .. (owner or "your") .. " " .. (q.scope == "runs" and "runs of that place" or "sessions")
             .. " that " .. D.EarnedText(q) .. ", whatever days you picked." .. (q.perHour and " Longer ones count for more." or ""),
     }
@@ -231,8 +251,25 @@ end
 ---------------------------------------------------------------------------
 local function drawHeader(self)
     local q = self.q
-    local label, tally = ns.HistorySubject.ChartLabel(self.sub, q)
-    local x = LEFT + W.Fit(self.heading, label, 230) + 10
+    local label, tally, brief = ns.HistorySubject.ChartLabel(self.sub, q)
+    local parts = D.Parts(nil, D.Stat(q))
+    local gold = q.tab == "gold"
+    -- The gold tab's line has the most on it. With too little room the heading is cut short, and else the
+    -- legend goes: the Breakdown has its colors too.
+    if gold then
+        local pick, colors = W.Fit(self.gold.label, D.TEXT[q.gold].name, 300) + 30 + 8, 0
+        for i, key in ipairs(self.legend) do colors = colors + 13 + W.Fit(key.label, parts[i].text, 200) + 10 end
+        local function fits(text, more) return LEFT + W.Fit(self.heading, text, 1000) + 10 + pick + more <= self.controlsLeft end
+        if not fits(label, colors) then
+            if fits(brief, colors) then
+                label = brief
+            else
+                parts = {}
+                if not fits(label, 0) then label = brief end
+            end
+        end
+    end
+    local x = LEFT + W.Fit(self.heading, label, gold and 1000 or 230) + 10
     W.Place(self.heading, LEFT, CONTROLS + 3)
     local right = self.controlsLeft - 10
     self.faction:SetShown(q.tab == "rep" and #self.factions > 0)
@@ -240,18 +277,22 @@ local function drawHeader(self)
         local name = ""
         for _, faction in ipairs(self.factions) do if faction.id == q.faction then name = faction.name end end
         local width = W.Fit(self.faction.label, name, math.max(40, math.min(170, right - x - 30)))
-        W.Place(self.faction, x, CONTROLS - 1, width + 30, 22)
-        W.Face(self.faction, "controls.artDropdown", { self.faction.triangle })
+        placeDrop(self.faction, x, width + 30)
         x = x + width + 38
     end
-    local parts = D.Parts(nil, q.tab)
+    self.gold:SetShown(gold)
+    if gold then
+        local width = W.Fit(self.gold.label, D.TEXT[q.gold].name, 300) + 30
+        placeDrop(self.gold, x, width)
+        x = x + width + 8
+    end
     for i, key in ipairs(self.legend) do
         local part = #parts > 1 and parts[i]
         key:SetShown(part ~= nil and part ~= false)
         if part then
             key.swatch:SetColorTexture(part.color[1], part.color[2], part.color[3])
             W.Place(key, x, CONTROLS - 1)
-            x = x + 13 + W.Fit(key.label, part.text, 60) + 10
+            x = x + 13 + W.Fit(key.label, part.text, gold and 200 or 60) + 10
         end
     end
     for key in pairs(self.scope) do self.scopeOff[key] = not ns.History:ScopeInfo(key) end
@@ -279,8 +320,8 @@ local function drawBar(self, bar, e, lo, hi, unit, zero, labelled)
     end
     bar.stack:SetAlpha(bar:IsMouseOver() and 1 or bar.alpha)
 
-    local parts = D.Parts(e.record.stats, q.tab, q.faction)
-    local amount = D.Amount(e.record.stats, q.tab, q.faction)
+    local parts = D.Parts(e.record.stats, D.Stat(q), q.faction)
+    local amount = D.Amount(e.record.stats, D.Stat(q), q.faction)
     local file = art and art.barTexture
     if type(file) ~= "string" or file == "" then file = nil end
     local y = loss and zero - height or zero
@@ -324,7 +365,7 @@ local function drawBar(self, bar, e, lo, hi, unit, zero, labelled)
         bar.value:ClearAllPoints()
         bar.value:SetPoint("BOTTOM", bar, "BOTTOM", 0, (loss and zero or zero + height) + 3)
         bar.value:SetWidth(self.slot + 24)
-        bar.value:SetText(D.Short(q.tab, v))
+        bar.value:SetText(D.Short(D.Stat(q), v))
         Theme:TextColor(bar.value, loss and "semantic.negative" or "text.value")
     end
     if selected then
@@ -404,7 +445,7 @@ local function drawUsual(self, view, unit, zero)
     if kind == "value" then
         lines = 2
         usual.label:SetText(q.scope == "runs" and "usual run" or "usual")
-        usual.value:SetText(D.Short(q.tab, value))
+        usual.value:SetText(D.Short(D.Stat(q), value))
         top = HEIGHT - (zero + value * unit) - 14 -- beside its line
     else
         usual.label:SetText("dashes:")

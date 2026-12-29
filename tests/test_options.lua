@@ -392,11 +392,14 @@ test("a new session starts with every big number pinned, however it is started",
         { "the menu", function(ns) menuItem(ns, "New session").func() end },
         { "the key binding", function() TacoSesh_Binding("new") end },
     }
-    local after = { auto = "auto", xp = "xp", gold = "gold", honor = "auto", rep = "auto", farm = "farm" }
+    local after = { auto = "auto", xp = "xp", gold = "gold", honor = "auto", rep = "auto", farm = "farm", auction = "auction" }
+    local function auctionator() -- for the auction choice
+        _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemLink = function() return 100 end } } }
+    end
     for _, pin in ipairs(boot().LiveWindow.HERO_CHOICES) do
         for _, way in ipairs(ways) do
             local what = pin.key .. ", " .. way[1]
-            local ns = boot()
+            local ns = boot(auctionator)
             ns:Fire("HONOR", 10); ns:Fire("REP", 529, "Argent Dawn", 50); ns:Fire("GOLD", "loot", 500)
             ns.LiveWindow:SetHero(pin.key)
             eq(setting("hero"):GetValue(), pin.key, what)

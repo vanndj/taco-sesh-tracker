@@ -327,9 +327,11 @@ test("a long auction line puts its amount and rate under the name, and the card 
     eq(top(line.label), top(line.value)); eq(card._height, height)
 end)
 
-test("the Big number menu does not offer it", function()
-    local ns = boot()
-    for _, c in ipairs(ns.LiveWindow.HERO_CHOICES) do ok(not c.text:find("auction", 1, true)) end
+test("the Big number menu offers it, usable only with Auctionator", function()
+    local ns = boot(); eq(ns.LiveWindow:PinUsable("auction", current(ns)), false)
+    ns = withAuction(); eq(ns.LiveWindow:PinUsable("auction", current(ns)), true)
+    local last = ns.LiveWindow.HERO_CHOICES[#ns.LiveWindow.HERO_CHOICES]
+    eq(last.key, "auction"); eq(last.text, "Farm value (auction)")
 end)
 
 test("hovering an auction row in history explains the estimate", function()

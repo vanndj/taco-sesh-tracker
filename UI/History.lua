@@ -20,7 +20,7 @@ local TEXT, SMALL = "body", "small"
 
 local function iconPath(name) return "Interface\\Icons\\" .. name end
 
--- What the window is set to; see HistoryData. `scope` and `faction` are worked out before each redraw.
+-- What the window is set to; see HistoryData. `scope`, `gold` and `faction` are worked out before each redraw.
 H.q = { tab = "xp", faction = nil, perHour = true, scope = "sessions" }
 H.chart, H.bar = Chart, Bar
 H.filter, H.all = F.New(), false -- see HistoryFilter; `all`: every character
@@ -57,6 +57,18 @@ local function scopeOf(self)
     local runs = self.filter.kind ~= nil or self.runsChart
     if e then runs = e.kind == "run" end
     return runs and "runs" or "sessions"
+end
+
+-- What the gold tab measures for bars of `scope`: the last choice, else farm value for runs and gold earned for sessions.
+-- Auction prices give way to vendor prices where none were recorded; the choice is kept.
+local GOLD_SETTING = { runs = "historyGoldRuns", sessions = "historyGoldSessions" }
+local GOLD_DEFAULT = { runs = "farm", sessions = "gold" }
+local function goldOf(v, scope)
+    local choice = ns.db.settings[GOLD_SETTING[scope]]
+    if choice == "gold" or choice == "farm" then return choice end
+    if choice ~= "auction" then return GOLD_DEFAULT[scope] end
+    for _, key in ipairs(S.GoldMeasures(v, scope)) do if key == choice then return choice end end
+    return "farm"
 end
 
 -- A session that has only just begun, with nothing in it yet.
@@ -195,8 +207,9 @@ function H:SetScope(scope)
     if scope == "sessions" then return self:OpenSession() end
     local block = self:View().blocks[e.record]
     local target = block[2]
+    local q = { tab = self.q.tab, gold = goldOf(self:View(), "runs"), faction = self.q.faction }
     for i = #block, 2, -1 do
-        if D.Amount(block[i].record.stats, self.q.tab, self.q.faction) ~= 0 then target = block[i] end
+        if D.Has(block[i].record, q) then target = block[i] end
     end
     self:SelectEntry(target)
 end
@@ -207,6 +220,13 @@ end
 function H:SetTab(tab)
     if tab == self.q.tab then return end
     self.q.tab, ns.db.settings.historyTab = tab, tab
+    Chart.offset = nil
+    self:Redraw()
+end
+
+-- "gold", "farm" or "auction", for the kind of bars that is open: sessions and runs each keep their own.
+function H:SetGold(key)
+    ns.db.settings[GOLD_SETTING[self.q.scope]] = key
     Chart.offset = nil
     self:Redraw()
 end
@@ -551,6 +571,7 @@ local function drawTabs(sub)
     for tab, b in pairs(H.tabs) do
         local text, extra, lines = S.TabText(sub, H.q, tab, H.q.faction)
         b.lines = lines
+        if tab == "gold" then b.name:SetText(D.TEXT[H.q.gold].short or D.TEXT[H.q.gold].name) end
         local active = H.q.tab == tab
         b.active:SetShown(active)
         local art = Theme:Skin(b, "face", "controls.artTab", b.plain)
@@ -656,6 +677,7 @@ function H:Draw(v)
 
     local sub = S.Of(v, e)
     self.sub = sub
+    q.gold = goldOf(v, q.scope)
     local factions = q.tab == "rep" and F.Factions(v) or {}
     q.faction = S.Faction(sub, { tab = q.tab, faction = self.faction }, factions)
     Bar:DrawLine(sub, q)

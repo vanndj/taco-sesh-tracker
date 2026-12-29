@@ -112,7 +112,7 @@ local defaults = {
             bossKilledOpen = false, bossRaresOpen = false },
         minimap = { hide = false, angle = 220 },
         notableQuality = 2,
-        showAuctionValue = true, -- the "Farm value (auction)" line
+        showAuctionValue = true, -- "Farm value (auction)", wherever it shows
     },
     characters = {},
     jumpers = {}, -- [player GUID] = { jumps, bestStreak }; see Jumps.lua

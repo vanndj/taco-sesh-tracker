@@ -2,8 +2,8 @@
 -- Layout ("Hero bar"): header, optional run badge with the dungeon's bosses, one big number with its bar, then a row
 -- for each other stat that was earned (honor, reputation, gold), then kills, deaths and loot, with
 -- how much of the loot was notable after it, or on the right how the session's battlegrounds went.
--- The big number follows the play: honor in a battleground, XP while leveling, gold at max
--- level. The right-click menu can pin one instead. A battleground that pays reputation shows
+-- The big number follows the play: honor in a battleground, XP while leveling, farm value in a run at max
+-- level and gold outside one. The right-click menu can pin one instead. A battleground that pays reputation shows
 -- two, honor and reputation, each with its own bar. A compact view shrinks it to two lines.
 local _, ns = ...
 local LW = ns:NewModule("LiveWindow")
@@ -22,6 +22,7 @@ LW.HERO_CHOICES = {
     { key = "honor", text = "Honor" },
     { key = "rep", text = "Reputation" },
     { key = "farm", text = "Farm value" },
+    { key = "auction", text = "Farm value (auction)" },
 }
 
 local WIDTH, PAD, ROW = 220, 8, 14
@@ -74,20 +75,29 @@ end
 -- Whether a Big number choice has something to show in `s`, a session or a run. The menu greys the rest.
 function LW:PinUsable(key, s)
     if key == "xp" then return not (ns.Attribution and ns.Attribution:IsMaxLevel()) end
-    if not s and (key == "honor" or key == "rep" or key == "farm") then return false end
+    if not s and (key == "honor" or key == "rep" or key == "farm" or key == "auction") then return false end
     if key == "honor" then return s.stats.honor > 0 end
     if key == "rep" then return Stats.TopRep(s.stats) ~= nil end
     if key == "farm" then return Stats.FarmValue(s.stats) ~= nil end
+    if key == "auction" then return ns.db.settings.showAuctionValue == true and Stats.FarmValueAuction(s.stats) ~= nil end
     return key == "gold" or key == "auto"
 end
 
--- Which stat is the big number: "xp", "gold", "honor", "rep" or "farm", and whether a pin chose it.
+-- Whether farm value is what `s` is about: it is the run that is on, not a battleground, at the level cap,
+-- and its loot's value is recorded.
+function LW:InFarmRun(s)
+    if not s or s ~= ns.Session:ActiveRun() or not ns.Session.CanPause(s) then return false end
+    return ns.Attribution ~= nil and ns.Attribution:IsMaxLevel() and Stats.FarmValue(s.stats) ~= nil
+end
+
+-- Which stat is the big number: "xp", "gold", "honor", "rep", "farm" or "auction", and whether a pin chose it.
 -- A pin with nothing to show falls back to automatic; the setting is kept.
 function LW:HeroStat(s)
     local pin = settings().hero
     local maxLevel = ns.Attribution and ns.Attribution:IsMaxLevel()
     if pin ~= "auto" and self:PinUsable(pin, s) then return pin, true end
     if ns.Session:InBattleground() then return "honor", false end
+    if self:InFarmRun(s) then return "farm", false end
     return maxLevel and "gold" or "xp", false
 end
 
@@ -169,14 +179,41 @@ function HERO.gold(_, s, L)
     return {}
 end
 
--- Looted coin, quest gold and looted items at vendor price. Gold itself stays in its row below.
-function HERO.farm(_, s, L)
-    local value = Stats.FarmValue(s.stats)
+-- What a farm value is made of: looted coin, with quest gold when there is any, and the looted `items`. The two
+-- add up to the total above them. A row too long is shortened: the amounts first, then the label.
+local function setSplitRow(s, L, items)
+    local gold = s.stats.gold
+    local function fill(fmt, label)
+        L.coin:SetText(GREY .. label .. "|r " .. fmt(gold.loot + gold.quest))
+        L.items:SetText(GREY .. "Items|r " .. fmt(items))
+        return (L.coin:GetStringWidth() or 0) + 6 + (L.items:GetStringWidth() or 0) <= WIDTH - 2 * PAD
+    end
+    local function short(v) return ns.HistoryData.Short("gold", v) end
+    if gold.quest == 0 then return fill(Format.CoinMoney, "Coin") or fill(short, "Coin") end
+    return fill(Format.CoinMoney, "Coin + quests") or fill(short, "Coin + quests") or fill(short, "Coin+quests") or fill(short, "+ quests")
+end
+
+local function farmHero(s, L, value, unit, label)
     L.hero:SetText(Format.Rate(Stats.PerHour(value, Stats.Active(s)), heroCoins))
-    L.heroUnit:SetText("farm / hr")
-    L.ttlLabel:SetText("farm value")
+    L.heroUnit:SetText(unit)
+    L.ttlLabel:SetText(label)
     L.ttl:SetText(Format.CoinMoney(value))
-    return {}
+end
+
+-- Looted coin, quest gold and looted items at vendor price. In a run at the cap its parts take the place of
+-- the gold row; pinned anywhere else, gold itself stays in its row below.
+function HERO.farm(self, s, L)
+    farmHero(s, L, Stats.FarmValue(s.stats), "farm / hr", "farm value")
+    if not self:InFarmRun(s) then return {} end
+    setSplitRow(s, L, s.stats.lootValue)
+    return { "split" }
+end
+
+-- The same with the items at auction price. The row says at what they were counted, so it is always there.
+function HERO.auction(_, s, L)
+    farmHero(s, L, Stats.FarmValueAuction(s.stats), "auction / hr", "at auction")
+    setSplitRow(s, L, s.stats.auctionValue)
+    return { "split" }
 end
 
 -- Fills the first bar with the honor held. Returns whether it could be read, whether it's
@@ -357,7 +394,7 @@ function LW:SetTexts(s)
 
     local hero, pinned = self:HeroStat(s)
     local faction = pairFaction(hero)
-    self:SetHeroSize((hero == "gold" or hero == "farm") and GOLD_SIZE or HERO_SIZE)
+    self:SetHeroSize((hero == "gold" or hero == "farm" or hero == "auction") and GOLD_SIZE or HERO_SIZE)
     local pieces = HERO[faction and "pair" or hero](self, s, L, pinned, faction)
     if pinned then L.heroUnit:SetText(L.heroUnit:GetText() .. PIN) end
 
@@ -370,7 +407,7 @@ function LW:SetTexts(s)
         setRepRow(s, L, top)
         pieces[#pieces + 1] = "rep"
     end
-    if hero ~= "gold" then
+    if hero ~= "gold" and pieces[1] ~= "split" then
         setGoldRow(s, L)
         pieces[#pieces + 1] = "gold"
     end
@@ -524,15 +561,13 @@ function LW:SetBadge(run, list)
     end
 end
 
-local function wholeGold(c)
-    if c == 0 then return "0g" end
-    if math.abs(c) >= 10000 then return (c < 0 and math.ceil(c / 10000) or math.floor(c / 10000)) .. "g" end
-    return Format.Money(c)
+local function shortGold(c)
+    return c == 0 and "0g" or ns.HistoryData.Short("gold", c)
 end
 
 -- The big number's rate as short text for the compact view. Formats: "14.8k XP/hr", "12g/hr"
--- (whole gold from 1g up, else Money's own text such as "50s/hr", "0g/hr" for nothing),
--- "320 honor/hr", "45 rep/hr", "23g farm/hr". "—" when there is no rate yet. A pair counts as honor.
+-- (money as History shows it over its bars, "0g/hr" for nothing), "320 honor/hr", "45 rep/hr",
+-- "23g farm/hr", "31g auction/hr". "—" when there is no rate yet. A pair counts as honor.
 function LW:CompactRate(s)
     local hero = self:HeroStat(s)
     local st = s.stats
@@ -540,12 +575,13 @@ function LW:CompactRate(s)
     if hero == "xp" then
         rate, suffix, fmt = Stats.PerHour(Stats.TotalXP(st), Stats.Active(s)), " XP/hr", Format.Short
     elseif hero == "gold" then
-        rate, suffix, fmt = Stats.PerHour(Stats.Earned(st), Stats.Active(s)), "/hr", wholeGold
+        rate, suffix, fmt = Stats.PerHour(Stats.Earned(st), Stats.Active(s)), "/hr", shortGold
     elseif hero == "honor" then
         rate, suffix, fmt = Stats.PerHour(st.honor, Stats.Active(s)), " honor/hr", Format.Short
     elseif hero == "farm" then
-        rate, suffix = Stats.PerHour(Stats.FarmValue(st), Stats.Active(s)), " farm/hr"
-        fmt = wholeGold
+        rate, suffix, fmt = Stats.PerHour(Stats.FarmValue(st), Stats.Active(s)), " farm/hr", shortGold
+    elseif hero == "auction" then
+        rate, suffix, fmt = Stats.PerHour(Stats.FarmValueAuction(st), Stats.Active(s)), " auction/hr", shortGold
     else
         local top = Stats.TopRep(st)
         rate, suffix, fmt = top and Stats.PerHour(top.net, Stats.Active(s)), " rep/hr", Format.Short
@@ -1428,6 +1464,7 @@ function LW:Create()
         honor = row("honor", "honorRate"),
         rep = row("repName", "repRate"),
         gold = row("gold", "net"),
+        split = row("coin", "items"), -- in its place while a farm value is large
     }
     lines.repName:SetJustifyH("LEFT")
     lines.repName:SetWordWrap(false)
@@ -1576,6 +1613,10 @@ local function runChanged()
 end
 ns:On("RUN_CHANGED", runChanged)
 ns:On("SESSION_CHANGED", runChanged)
+
+ns:On("SETTING_CHANGED", function(key)
+    if key == "showAuctionValue" then LW:Refresh() end -- the auction pin follows it
+end)
 
 ns:On("THEME_CHANGED", function()
     loadTheme()
