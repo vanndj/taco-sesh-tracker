@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.0 - 2026-12-31
 
 ### Changed
 - The live window has a minimize button that is always there, in every theme: a minus at the top right, and once minimized a plus in the same place. It replaces the small button left of the session time, which most themes showed only on hover.
