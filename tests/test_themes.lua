@@ -912,7 +912,7 @@ test("only Blizzard and Classic have art, and each only its own (the rest are of
     eq(art.collapse, "Interface\\Buttons\\UI-MinusButton-Up")
     eq(art.expand, "Interface\\Buttons\\UI-PlusButton-Up")
     eq(art.highlight, "Interface\\Buttons\\UI-PlusButton-Hilight")
-    eq(art.size, 14); eq(art.always, true)
+    eq(art.size, 14); eq(art.always, nil)
 end)
 
 -- Whether any texture of a slot of art is shown.
@@ -929,7 +929,7 @@ local function liveArt(LW)
         band = LW.topBand:IsShown(),
         frame1 = drawn(LW.bar, "bar"), frame2 = drawn(LW.bar2, "bar"),
         button = LW.compactButton.art:IsShown(),
-        arrow = LW.compactButton.up:IsShown() or LW.compactButton.down:IsShown(),
+        arrow = LW.compactButton.bar:IsShown(),
         bg = LW.frame._backdrop.bgFile,
     }
 end
@@ -944,7 +944,7 @@ test("switching themes shows each theme's art and hides the rest", function()
         local a = liveArt(LW)
         eq(a.band, key == "blizzard", key .. " band")
         eq(a.frame1, key == "classic", key .. " bar frame"); eq(a.frame2, key == "classic", key .. " second bar frame")
-        eq(a.button, key == "classic", key .. " plus/minus"); eq(a.arrow, key ~= "classic", key .. " arrow")
+        eq(a.button, key == "classic", key .. " plus/minus"); eq(a.arrow, key ~= "classic", key .. " plain symbol")
         eq(a.bg, key == "classic" and "Interface\\DialogFrame\\UI-DialogBox-Background"
             or "Interface\\ChatFrame\\ChatFrameBackground", key .. " panel")
     end
@@ -963,7 +963,7 @@ test("Blizzard's band is a vertical fade at the top of the live window", functio
     eq(LW.topBand._points[1][1], "TOPLEFT"); eq(LW.topBand._points[2][1], "TOPRIGHT")
 end)
 
-test("Classic frames the bars in the skill bar's border and swaps the arrow for plus/minus", function()
+test("Classic frames the bars in the skill bar's border and swaps its symbol for the quest log's", function()
     local ns = boot(); local LW = ns.LiveWindow
     ns.Theme:SetTheme("classic")
     eq(rawget(LW.bar, "_art").bar[2]._texture, "Interface\\PaperDollInfoFrame\\UI-Character-Skills-BarBorder")
@@ -973,10 +973,10 @@ test("Classic frames the bars in the skill bar's border and swaps the arrow for 
     eq(b.artHighlight._texture, "Interface\\Buttons\\UI-PlusButton-Hilight")
     LW:SetCompact(true)
     eq(b.art._texture, "Interface\\Buttons\\UI-PlusButton-Up", "compact: plus expands")
-    eq(b.up:IsShown(), false); eq(b.down:IsShown(), false)
+    eq(b.bar:IsShown(), false); eq(b.stem:IsShown(), false)
     ns.Theme:SetTheme("default")
     eq(b.art:IsShown(), false); eq(b.artHighlight:IsShown(), false)
-    eq(b.down:IsShown(), true, "the arrow is back")
+    eq(b.bar:IsShown() and b.stem:IsShown(), true, "the plain plus is back")
 end)
 
 test("Classic leaves room around framed bars; Default keeps its spacing", function()

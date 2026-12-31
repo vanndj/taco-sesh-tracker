@@ -4,7 +4,8 @@
 -- how much of the loot was notable after it, or on the right how the session's battlegrounds went.
 -- The big number follows the play: honor in a battleground, XP while leveling, farm value in a run at max
 -- level and gold outside one. The right-click menu can pin one instead. A battleground that pays reputation shows
--- two, honor and reputation, each with its own bar. A compact view shrinks it to two lines.
+-- two, honor and reputation, each with its own bar. The button at the top right
+-- minimizes it to two lines, the compact view.
 local _, ns = ...
 local LW = ns:NewModule("LiveWindow")
 
@@ -26,7 +27,8 @@ LW.HERO_CHOICES = {
 }
 
 local WIDTH, PAD, ROW = 220, 8, 14
-local ARROW_ROOM = 20 -- between the header and the clock, for the compact view's arrow
+local MINIMIZE_SIZE = 14 -- the minimize button, at the right end of the header
+local HEADER_GAP = 4 -- the least left between the title and what is right of it
 local NOTABLE_GAP = 6 -- between the loot count and the notable loot
 local BUTTON_SIZE = 14 -- play, pause and stop (UI/RunButtons.lua)
 local PLAY_ROOM = BUTTON_SIZE + 3 -- play, left of the clock
@@ -388,7 +390,8 @@ local function setTime(s, L)
     -- A theme's art may put the header on a plate above the row.
     local art = Theme:ArtSpec("frame.liveArt")
     local plate = art and type(art.title) == "table" and Theme.POINTS[art.title.point]
-    local room = WIDTH - 2 * PAD - ARROW_ROOM - (plate and 0 or L.header:GetStringWidth() or 0)
+    local room = WIDTH - 2 * PAD - HEADER_GAP - LW.compactButton.size - 3
+        - (plate and 0 or L.header:GetStringWidth() or 0)
     if not ns.Session:ActiveRun() then room = room - PLAY_ROOM end
     if away and (L.time:GetStringWidth() or 0) > room then L.time:SetText(clock) end
 end
@@ -599,12 +602,23 @@ function LW:CompactRate(s)
     return rate < 0 and (RED .. text .. "|r") or text
 end
 
+-- The title, and at the right end of its row the minimize button with the clock left of it. The
+-- button's place is the same in both views.
+function LW:PlaceHeader(look, y)
+    local L, button = self.lines, self.compactButton
+    placeHeader(L, self.frame, look, y)
+    button:ClearAllPoints()
+    button:SetPoint("TOPRIGHT", -SIDE, y + math.floor((button.size - 12) / 2)) -- centered on the text
+    L.time:ClearAllPoints()
+    L.time:SetPoint("TOPRIGHT", -SIDE - button.size - 3, y)
+end
+
 -- Header plus one line: the run (name, boss count, time) and the rate, or just the rate.
 function LW:LayoutCompact(hasRun)
     local L = self.lines
     local look = self:ApplyArt()
     local y = -look.top
-    placeHeader(L, self.frame, look, y); placeRight(L.time, y)
+    self:PlaceHeader(look, y)
     self:PlacePlayButton(not hasRun)
     y = y - ROW - look.gap
     self.badge:Hide()
@@ -690,14 +704,12 @@ function LW:LayoutCompact(hasRun)
     self.frame:SetHeight(PAD - 2 - y + look.bottom)
 end
 
--- Play, left of the clock while no run is active. The compact view's arrow makes way for it.
+-- Play, left of the clock while no run is active.
 function LW:PlacePlayButton(on)
-    local play, arrow, time = self.playButton, self.compactButton, self.lines.time
+    local play = self.playButton
     play:SetShown(on)
     play:ClearAllPoints()
-    play:SetPoint("RIGHT", time, "LEFT", -3, 0)
-    arrow:ClearAllPoints()
-    arrow:SetPoint("RIGHT", on and play or time, "LEFT", on and -1 or -3, 0)
+    play:SetPoint("RIGHT", self.lines.time, "LEFT", -3, 0)
 end
 
 -- Pause (or resume) and stop of `run`, at the right end of the badge, or of the compact view's line at
@@ -725,7 +737,7 @@ function LW:Layout(hasRun, pieces, isPair)
     L.compactLeft:Hide(); L.compactRight:Hide()
     local look = self:ApplyArt()
     local y = -look.top
-    placeHeader(L, self.frame, look, y); placeRight(L.time, y)
+    self:PlaceHeader(look, y)
     self:PlacePlayButton(not hasRun)
     y = y - ROW - look.gap
     self.badge:SetShown(hasRun)
@@ -789,6 +801,7 @@ function LW:Refresh()
     if not self.frame then return end
     local s = ns.Session and ns.Session:Current()
     if not s then return end
+    self:UpdateCompactButton() -- its size leaves less or more of the header for the clock
     local pieces, isPair = self:SetTexts(s)
     local run = ns.Session:ActiveRun()
     self.run = run
@@ -803,7 +816,6 @@ end
 function LW:SetCompact(on)
     settings().compact = on and true or false
     self:Refresh()
-    self:UpdateCompactButton()
     ns:Fire("SETTING_CHANGED", "compact")
 end
 
@@ -837,13 +849,12 @@ local function setTexture(t, file, atlas)
     t:SetShown(file ~= nil)
 end
 
--- The collapse/expand arrow shows only while the mouse is over the window, or always, when the
--- theme's art says so.
+-- The minimize button: a minus while the window is full, a plus while it is compact.
 function LW:UpdateCompactButton()
     local b = self.compactButton
     if not b then return end
     local compact = settings().compact == true
-    -- A theme may draw the button in textures (controls.compactArt) instead of the arrows.
+    -- A theme may draw the button in textures (controls.compactArt) instead of the plain ones.
     local art = Theme:Get("controls.compactArt")
     if type(art) ~= "table" or type(art.collapse) ~= "string" or type(art.expand) ~= "string" then art = nil end
     local atlas = art ~= nil and art.atlas ~= nil and art.atlas ~= false
@@ -854,15 +865,14 @@ function LW:UpdateCompactButton()
         end
         if not b.atlasKnown then art, atlas = nil, false end
     end
-    b:SetShown((art ~= nil and art.always == true) or self.frame:IsMouseOver())
-    local size = art and number(art.size, 12) or 12
-    if size <= 0 then size = 12 end
+    local size = math.max(MINIMIZE_SIZE, art and number(art.size, MINIMIZE_SIZE) or MINIMIZE_SIZE)
     if size ~= b.size then
         b:SetSize(size, size)
         b.size = size
     end
-    b.up:SetShown(not art and not compact)
-    b.down:SetShown(not art and compact)
+    b.bar:SetShown(not art)
+    b.stem:SetShown(not art and compact)
+    b.shine:SetShown(not art)
     local highlight = art ~= nil and type(art.highlight) == "string" and art.highlight or nil
     setTexture(b.art, art and (compact and art.expand or art.collapse), atlas)
     setTexture(b.artHighlight, highlight, atlas)
@@ -902,7 +912,7 @@ function LW:MenuItems()
     end
     items[#items + 1] = { text = "New session", func = function() ns.slash.new() end }
     items[#items + 1] = { text = "Big number", choices = choices }
-    items[#items + 1] = { text = settings().compact and "Full view" or "Compact view",
+    items[#items + 1] = { text = settings().compact and "Restore" or "Minimize",
         func = function() LW:SetCompact(not settings().compact) end }
     items[#items + 1] = { text = settings().locked and "Unlock position" or "Lock position",
         func = function() LW:SetLocked(not settings().locked) end }
@@ -1300,7 +1310,7 @@ function LW:UpdateGrip()
     end
 end
 
--- Hovering shows the tooltip, the size grip and the compact arrow. The window's children that
+-- Hovering shows the tooltip and the size grip. The window's children that
 -- take the mouse call these themselves: in game GetScript returns a frame's own handler only.
 function LW:HoverEnter()
     self:ShowTooltip(self.frame)
@@ -1314,11 +1324,10 @@ end
 
 function LW:UpdateHover()
     self:UpdateGrip()
-    self:UpdateCompactButton()
 end
 
--- A run button moves what is under the cursor: play makes way for the compact arrow, and stop
--- takes the run's line away. The second of a double click must not act on what came there.
+-- A run button moves what is under the cursor: play turns into the run's line, and stop takes that
+-- line away. The second of a double click must not act on what came there.
 function LW:JustClickedRun()
     return self.runClick ~= nil and GetTime() - self.runClick < DOUBLE_CLICK
 end
@@ -1343,6 +1352,18 @@ function LW.WasDragged(child)
     local at = pressedAt[child]
     pressedAt[child] = nil
     return at ~= nil and (math.abs(x - at[1]) + math.abs(y - at[2])) > 5
+end
+
+local function showMinimizeTip(b)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    local r, g, bl = Theme:Color("text.tipLine")
+    GameTooltip:AddLine(settings().compact and "Restore" or "Minimize", r, g, bl, true)
+    GameTooltip:Show()
+end
+
+local function hideMinimizeTip(b)
+    if GameTooltip and GameTooltip:IsOwned(b) then GameTooltip:Hide() end
 end
 
 function LW:Create()
@@ -1506,13 +1527,16 @@ function LW:Create()
         if LW.nameBox and LW.nameBox:IsShown() then LW:PlaceNameBox() end
     end)
     local button = CreateFrame("Button", nil, f)
-    button:SetSize(12, 12)
-    button:SetPoint("RIGHT", lines.time, "LEFT", -3, 0)
+    button:SetFrameLevel((f:GetFrameLevel() or 0) + 3)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    button.up = ns.Widgets.Triangle(button, "up", 4, "controls.compactArrow")
-    button.up:SetPoint("CENTER", 0, 0)
-    button.down = ns.Widgets.Triangle(button, "down", 4, "controls.compactArrow")
-    button.down:SetPoint("CENTER", 0, 0)
+    button.shine = ns.Widgets.Highlight(button, "controls.highlight")
+    -- A minus, and with the stem a plus.
+    button.bar = ns.Widgets.Solid(button, "OVERLAY", "controls.compactArrow")
+    button.bar:SetPoint("CENTER", 0, 0)
+    button.bar:SetSize(8, 2)
+    button.stem = ns.Widgets.Solid(button, "OVERLAY", "controls.compactArrow")
+    button.stem:SetPoint("CENTER", 0, 0)
+    button.stem:SetSize(2, 8)
     button.art = button:CreateTexture(nil, "ARTWORK")
     button.art:SetAllPoints()
     button.artHighlight = button:CreateTexture(nil, "HIGHLIGHT")
@@ -1520,14 +1544,24 @@ function LW:Create()
     button.artHighlight:SetBlendMode("ADD")
     button:SetScript("OnClick", function(self, which)
         if LW.WasDragged(self) then return end
-        if which == "RightButton" then
-            LW:OpenMenu(LW.frame)
-        elseif not LW:JustClickedRun() then
-            LW:SetCompact(not settings().compact)
-        end
+        hideMinimizeTip(self)
+        if which == "RightButton" then return LW:OpenMenu(LW.frame) end
+        LW:SetCompact(not settings().compact)
+        -- Still under the mouse: say what it does now.
+        if self:IsVisible() and self:IsMouseOver() then showMinimizeTip(self) end
     end)
     LW:PassMouse(button, true)
-    button:Hide()
+    -- Its own tooltip instead of the window's.
+    button:SetScript("OnEnter", function(self)
+        ns.LiveTooltip:Hide()
+        LW:UpdateHover()
+        showMinimizeTip(self)
+    end)
+    button:SetScript("OnLeave", function(self)
+        hideMinimizeTip(self)
+        LW:UpdateHover()
+    end)
+    button:SetScript("OnHide", hideMinimizeTip)
     self.compactButton = button
     self:UpdateCompactButton()
 

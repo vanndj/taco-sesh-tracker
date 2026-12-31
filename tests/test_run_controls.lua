@@ -409,13 +409,60 @@ test("compact view: stop stays clear of the size grip in the corner", function()
     ok(-p[2] >= 14, "the grip reaches 14 from the right edge, stop ends " .. -p[2] .. " from it")
 end)
 
-test("the compact arrow sits left of play, not on it", function()
+test("the minimize button sits right of the clock, and play left of it", function()
     local ns = boot()
     local LW, L = window(ns)
     local function anchor() return LW.compactButton._points[1] end
-    eq(LW.playButton._points[1][2], L.time); eq(anchor()[2], LW.playButton); eq(anchor()[3], "LEFT")
+    eq(anchor()[1], "TOPRIGHT"); eq(LW.playButton._points[1][2], L.time); eq(LW.playButton._points[1][3], "LEFT")
+    local x, y = anchor()[2], anchor()[3]
     LW.playButton:Click("LeftButton")
-    eq(anchor()[2], L.time)
+    eq(anchor()[2], x); eq(anchor()[3], y)
+end)
+
+-- The header row from the left: title, play, the time line, the minimize button.
+local function headerRow(ns)
+    local LW, L = window(ns)
+    local b = LW.compactButton
+    local art = ns.Theme:ArtSpec("frame.liveArt")
+    local plate = art and type(art.title) == "table" and ns.Theme.POINTS[art.title.point]
+    local used = (plate and 0 or L.header:GetStringWidth()) + L.time:GetStringWidth() + 3 + b._width
+    if LW.playButton:IsShown() then used = used + LW.playButton._width + 3 end
+    return used, LW.width - 2 * (art and art.side or 8)
+end
+
+test("a long session time, AFK and play share the header without overlapping", function()
+    for _, key in ipairs({ "default", "classic", "blizzard", "forever", "mage" }) do
+        for _, compact in ipairs({ false, true }) do
+            for _, wide in ipairs({ 1, 1.4 }) do
+                local ns = boot(function(m) m.atlases = setmetatable({}, { __index = function()
+                    return { file = "a", leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 }
+                end }) end)
+                ns.Theme:SetTheme(key)
+                ns.LiveWindow:SetCompact(compact)
+                local L = ns.LiveWindow.lines
+                for _, fs in ipairs({ L.header, L.time }) do
+                    fs.GetStringWidth = function(self)
+                        local text = plain(self:GetText() or "")
+                        return #text * 0.55 * 10 * wide
+                    end
+                end
+                mock.away = true; FireEvent("PLAYER_FLAGS_CHANGED", "player")
+                Tick(720)
+                mock.away = false; FireEvent("PLAYER_FLAGS_CHANGED", "player")
+                ns.Session:Current().played = 45240
+                local label = key .. (compact and " compact " or " full ") .. wide
+                local used, room = headerRow(ns)
+                ok(used <= room, label .. " " .. used .. " > " .. room)
+                ok(plain(L.time:GetText()):find("12h 34m", 1, true), label)
+                mock.away = true; FireEvent("PLAYER_FLAGS_CHANGED", "player")
+                used, room = headerRow(ns)
+                -- The live "AFK" is a state and always shows; it fits at the usual font widths.
+                if wide == 1 then ok(used <= room, label .. " away " .. used .. " > " .. room) end
+                L.header.GetStringWidth, L.time.GetStringWidth = nil, nil
+                mock.away = false; FireEvent("PLAYER_FLAGS_CHANGED", "player")
+            end
+        end
+    end
 end)
 
 test("the AFK note makes room for the play button", function()
@@ -427,7 +474,7 @@ test("the AFK note makes room for the play button", function()
     LW:Refresh()
     ok(plain(L.time:GetText()):find("12min AFK", 1, true))
     local need = L.time:GetStringWidth()
-    L.header.GetStringWidth = function() return 204 - 20 - need - 5 end
+    L.header.GetStringWidth = function() return 204 - 21 - need - 5 end
     LW:Refresh()
     ok(not plain(L.time:GetText()):find("AFK", 1, true), "no room beside play")
     ns.Session:StartRun("Herbs", "manual")
@@ -588,8 +635,10 @@ test("a second click right after a run button does nothing to the window", funct
         LW.frame:GetScript("OnMouseDown")(LW.frame)
         LW.frame:GetScript("OnMouseUp")(LW.frame, "LeftButton")
     end
-    -- Play, then the compact arrow, which takes its place.
+    -- The minimize button never moves, so it works right after a run button.
     LW.playButton:Click("LeftButton")
+    LW.compactButton:Click("LeftButton")
+    eq(TacoSeshDB.settings.live.compact, true)
     LW.compactButton:Click("LeftButton")
     eq(TacoSeshDB.settings.live.compact, false)
     -- Stop, then whatever is under the cursor once the badge is gone.

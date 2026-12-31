@@ -214,7 +214,7 @@ end)
 -- Compact view
 local function compactItem(LW)
     for _, item in ipairs(LW:MenuItems()) do
-        if item.text == "Compact view" or item.text == "Full view" then return item end
+        if item.text == "Minimize" or item.text == "Restore" then return item end
     end
 end
 
@@ -222,13 +222,13 @@ test("compact view toggles from the menu", function()
     local ns = boot()
     local LW = ns.LiveWindow
     local item = compactItem(LW)
-    eq(item.text, "Compact view")
+    eq(item.text, "Minimize")
     item.func()
     eq(TacoSeshDB.settings.live.compact, true)
-    eq(compactItem(LW).text, "Full view")
+    eq(compactItem(LW).text, "Restore")
     compactItem(LW).func()
     eq(TacoSeshDB.settings.live.compact, false)
-    eq(compactItem(LW).text, "Compact view")
+    eq(compactItem(LW).text, "Minimize")
 end)
 
 test("compact view toggles from the header button; right click opens the menu", function()
@@ -245,16 +245,82 @@ test("compact view toggles from the header button; right click opens the menu", 
     eq(TacoSeshDB.settings.live.compact, false)
 end)
 
-test("the compact button shows only while the mouse is over the window", function()
+-- "-" or "+": what the plain button draws.
+local function symbol(b)
+    if not b.bar:IsShown() then return "art" end
+    return b.stem:IsShown() and "+" or "-"
+end
+
+test("the minimize button shows without the mouse, in every state and view", function()
+    local states = {
+        idle = function() end,
+        manual = function(ns) ns.Session:StartRun("Herbs", "manual") end,
+    }
+    for _, case in ipairs({ { "dungeon", "party" }, { "raid", "raid" }, { "battleground", "pvp" } }) do
+        states[case[1]] = function()
+            mock.inInstance, mock.instanceType, mock.instanceName = true, case[2], case[1]
+            FireEvent("PLAYER_ENTERING_WORLD", false, false)
+        end
+    end
+    for name, go in pairs(states) do
+        local ns = boot()
+        go(ns)
+        local LW = ns.LiveWindow
+        for _, compact in ipairs({ false, true }) do
+            LW:SetCompact(compact); LW:Refresh()
+            local b = LW.compactButton
+            eq(LW.frame:IsMouseOver(), false)
+            eq(b:IsVisible(), true, name); eq(symbol(b), compact and "+" or "-", name)
+            ok(b._width >= LW.playButton._width, name .. " click area")
+            eq(b._height, b._width)
+        end
+    end
+end)
+
+test("the minimize button stays where it is, with the clock left of it, and toggles both ways", function()
+    local ns = boot()
+    local LW, L = ns.LiveWindow, ns.LiveWindow.lines
+    local b = LW.compactButton
+    local function at()
+        local p = b._points[1]
+        return table.concat({ p[1], p[2], p[3] }, " ")
+    end
+    local full = at()
+    eq(b._points[1][1], "TOPRIGHT"); eq(b._points[1][2], -8)
+    eq(L.time._points[1][2], -8 - b._width - 3)
+    b:Click("LeftButton")
+    eq(TacoSeshDB.settings.live.compact, true); eq(at(), full); eq(symbol(b), "+")
+    b:Click("LeftButton")
+    eq(TacoSeshDB.settings.live.compact, false); eq(at(), full); eq(symbol(b), "-")
+end)
+
+test("the minimize button says what it does, and the tooltip follows a click", function()
     local ns = boot()
     local LW = ns.LiveWindow
-    local f = LW.frame
-    f._over = true
-    f:GetScript("OnEnter")(f)
-    eq(LW.compactButton:IsShown(), true)
-    f._over = nil
-    f:GetScript("OnLeave")(f)
-    eq(LW.compactButton:IsShown(), false)
+    local b = LW.compactButton
+    b:GetScript("OnEnter")(b)
+    eq(table.concat(mock.tooltip, "\n"), "Minimize")
+    ok(not (ns.LiveTooltip.frame and ns.LiveTooltip.frame:IsShown()))
+    b._over = true
+    b:Click("LeftButton")
+    eq(table.concat(mock.tooltip, "\n"), "Restore")
+    b:GetScript("OnLeave")(b)
+    eq(GameTooltip:IsShown(), false)
+end)
+
+test("clicking the minimize button opens no History and works in combat", function()
+    local ns = boot()
+    local LW = ns.LiveWindow
+    local toggles = 0
+    ns.History.Toggle = function() toggles = toggles + 1 end
+    mock.combat = true
+    LW.compactButton:Click("LeftButton")
+    eq(TacoSeshDB.settings.live.compact, true); eq(toggles, 0)
+    mock.cursor = { 600, 500 }
+    LW.compactButton:GetScript("OnMouseDown")(LW.compactButton)
+    mock.cursor = { 700, 500 }
+    LW.compactButton:Click("LeftButton")
+    eq(TacoSeshDB.settings.live.compact, true, "a drag is not a click")
 end)
 
 test("compact line outside a run is the rate, and the rest is hidden", function()
@@ -317,23 +383,23 @@ test("the EasyMenu fallback lists the compact view", function()
     _G.EasyMenu = function(menu) captured = menu end
     ns.LiveWindow:OpenMenu(ns.LiveWindow.frame)
     local found
-    for _, e in ipairs(captured) do if e.text == "Compact view" then found = true end end
+    for _, e in ipairs(captured) do if e.text == "Minimize" then found = true end end
     eq(found, true)
 end)
 
-test("leaving from the grip or the arrow hides both, and the ticker catches a missed leave", function()
+test("leaving from the grip or the button hides the grip, and the ticker catches a missed leave", function()
     local ns = boot()
     local LW = ns.LiveWindow
     local f = LW.frame
     f._over = true; LW.grip:GetScript("OnEnter")(LW.grip)
     eq(LW.grip:IsShown(), true); eq(LW.compactButton:IsShown(), true)
     f._over = nil; LW.grip:GetScript("OnLeave")(LW.grip)
-    eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), false)
+    eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), true)
     f._over = true; LW.compactButton:GetScript("OnEnter")(LW.compactButton)
     f._over = nil; LW.compactButton:GetScript("OnLeave")(LW.compactButton)
-    eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), false)
+    eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), true)
     f._over = true; f:GetScript("OnEnter")(f); f._over = nil -- a menu covered the window, no leave
-    Tick(1); eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), false)
+    Tick(1); eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), true)
 end)
 
 test("a grip drag stops when the window hides or the button is already up", function()

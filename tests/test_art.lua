@@ -644,7 +644,7 @@ end
 -- What each theme adds to the default window: width, side pad, top, gap, below, bottom, a
 -- framed bar's pad, the button's size, the header's size (nil: untouched).
 local LOOK = {
-    default = { width = 220, side = 8, top = 8, gap = 0, below = 0, bottom = 0, pad = 0, button = 12 },
+    default = { width = 220, side = 8, top = 8, gap = 0, below = 0, bottom = 0, pad = 0, button = 14 },
     classic = { width = 232, side = 14, top = 14, gap = 0, below = 3, bottom = 7, pad = 3, button = 14 },
     blizzard = { width = 228, side = 12, top = 7, gap = 9, below = 4, bottom = 5, pad = 4, button = 16, header = 12 },
 }
@@ -705,7 +705,9 @@ for _, name in ipairs({ "idle", "leveling", "run", "pair" }) do
                     eq(header[1], "TOPLEFT"); eq(header[2], want.side); eq(header[3], -want.top)
                     eq(L.header._fontSize, 12, "blizzard header size")
                 end
-                eq(L.time._points[1][1], "TOPRIGHT"); eq(L.time._points[1][2], -want.side); eq(L.time._points[1][3], -want.top)
+                eq(L.time._points[1][1], "TOPRIGHT"); eq(L.time._points[1][2], -want.side - want.button - 3); eq(L.time._points[1][3], -want.top)
+                local at = LW.compactButton._points[1]
+                eq(at[1], "TOPRIGHT"); eq(at[2], -want.side); eq(at[3], -want.top + math.floor((want.button - 12) / 2))
                 if compact then
                     eq(L.compactLeft._points[1][2], want.side); eq(L.compactRight._points[1][2], -want.side - (name == "run" and 36 or 0)) -- its buttons
                     eq(L.compactLeft._points[1][3], -want.top - 14 - want.gap)
@@ -726,7 +728,7 @@ for _, name in ipairs({ "idle", "leveling", "run", "pair" }) do
                 -- The compact button is always there, in the art's size.
                 local b = LW.compactButton
                 eq(b:IsShown(), true, key .. " button shown"); eq(b._width, want.button); eq(b._height, want.button)
-                eq(b.up:IsShown() or b.down:IsShown(), false, key .. " no arrow")
+                eq(b.bar:IsShown() or b.stem:IsShown(), false, key .. " no plain symbol")
                 -- The clamp leaves room for what rises above the frame.
                 if key == "classic" then
                     nearList(LW.frame._clampInsets, { 0, 0, 11, 0 })
@@ -734,8 +736,9 @@ for _, name in ipairs({ "idle", "leveling", "run", "pair" }) do
                     nearList(LW.frame._clampInsets or { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
                 end
             end
-            -- And Default: no button without the mouse, no insets, the header untouched.
-            eq(LW0.compactButton:IsShown(), false); eq(LW0.compactButton._width, 12); eq(LW0.compactButton._height, 12)
+            -- And Default: the plain symbol, no insets, the header untouched.
+            eq(LW0.compactButton:IsShown(), true); eq(LW0.compactButton._width, 14); eq(LW0.compactButton._height, 14)
+            eq(LW0.compactButton.bar:IsShown(), true); eq(LW0.compactButton.stem:IsShown(), compact)
             eq(LW0.frame._clampInsets, nil)
             eq(LW0.lines.header._fontSize, 10)
             P(LW0.lines.header, 1, "TOPLEFT", 8, -8)
@@ -773,7 +776,7 @@ test("the window's width is set only when it changes, and the grip uses it", fun
     ns.Theme:SetTheme("default")
 end)
 
-test("the compact button: art, always shown, an atlas, and back", function()
+test("the minimize button: art, an atlas, and back", function()
     local ns = bootAs("classic")
     local LW = ns.LiveWindow
     local b = LW.compactButton
@@ -789,12 +792,11 @@ test("the compact button: art, always shown, an atlas, and back", function()
     eq(b.art._texture, "Interface\\Buttons\\UI-PlusButton-Up")
     nearList(b.art._texCoord, { 0, 1, 0, 1 }, "back to a file: the atlas's coordinates are reset")
     ns.Theme:SetTheme("default")
-    eq(b.art:IsShown(), false); eq(b.up:IsShown() or b.down:IsShown(), true); eq(b:IsShown(), false); eq(b._width, 12)
-    -- Blizzard's atlas that the client doesn't know: the arrow, on mouse over only.
+    eq(b.art:IsShown(), false); eq(b.bar:IsShown() and b.stem:IsShown(), true); eq(b:IsShown(), true); eq(b._width, 14)
+    -- Blizzard's atlas that the client doesn't know: the plain symbol.
     mock.atlases = nil
     ns.Theme:SetTheme("blizzard")
-    eq(b.art:IsShown(), false); eq(b:IsShown(), false); eq(b._width, 12)
-    LW.frame._over = true; LW:Refresh(); eq(b:IsShown(), true)
+    eq(b.art:IsShown(), false); eq(b:IsShown(), true); eq(b._width, 14); eq(b.bar:IsShown(), true)
 end)
 
 ---------------------------------------------------------------------------
@@ -808,8 +810,8 @@ test("Blizzard with no atlases known draws the plain window, layout included", f
     eq(LW.frame._width, 220); eq(LW.frame._height, 74)
     eq(LW.topBand:IsShown(), true, "the band")
     eq(LW.topBand:GetAlpha(), 1)
-    eq(LW.compactButton:IsShown(), false, "the arrow shows on mouse over only")
-    eq(LW.compactButton.up:IsShown(), true); eq(LW.compactButton._width, 12)
+    eq(LW.compactButton:IsShown(), true)
+    eq(LW.compactButton.bar:IsShown(), true); eq(LW.compactButton._width, 14)
     eq(LW.frame._backdrop.edgeSize, 8); eq(LW.frame._backdrop.bgFile, "Interface\\ChatFrame\\ChatFrameBackground")
     P(L.header, 1, "TOPLEFT", 8, -8)
     eq(LW.divider:GetAlpha(), 1); eq(LW.bar.plain[1]:GetAlpha(), 1)

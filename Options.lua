@@ -65,7 +65,7 @@ Options:Add({ key = "locked", type = "checkbox", name = "Lock the live window's 
     tooltip = "Stops the live window being moved or resized with the mouse.",
     get = function() return live().locked == true end,
     set = function(on) ns.LiveWindow:SetLocked(on) end })
-Options:Add({ key = "compact", type = "checkbox", name = "Compact view", default = false,
+Options:Add({ key = "compact", type = "checkbox", name = "Minimize the live window", default = false,
     tooltip = "Shrinks the live window to two lines.",
     get = function() return live().compact == true end,
     set = function(on) ns.LiveWindow:SetCompact(on) end })

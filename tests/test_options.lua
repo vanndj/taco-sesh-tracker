@@ -78,8 +78,8 @@ test("checkboxes read and write what the menu does", function()
     local db = TacoSeshDB.settings
 
     setting("compact"):SetValue(true)
-    eq(db.live.compact, true); ok(menuItem(ns, "Full view"))
-    menuItem(ns, "Full view").func()
+    eq(db.live.compact, true); ok(menuItem(ns, "Restore"))
+    menuItem(ns, "Restore").func()
     eq(setting("compact"):GetValue(), false)
 
     setting("locked"):SetValue(true)

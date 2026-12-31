@@ -186,7 +186,7 @@ TacoSeshThemes["default"] = {
         factionOn = "3fae5a",
         factionOff = "35604d",
         compactArt = false,         -- { collapse, expand, highlight }: the live window's collapse
-                                    -- button in textures, in place of its arrows
+                                    -- button in textures, in place of its plain minus and plus
         artTab = false,             -- art for a history tab, the selected one, and a dropdown
         artTabActive = false,
         artDropdown = false,
@@ -546,7 +546,7 @@ TacoSeshThemes["blizzard"] = {
         foldArrow = "a9a9a9",
         factionOff = "2e2e2e",
         compactArt = { atlas = true, collapse = "128-redbutton-minus-c60", expand = "128-redbutton-plus-c60",
-            size = 16, always = true },
+            size = 16 },
         artTab = { shift = { 2, -1 }, parts = {
             slice("common-internaltab-c60-2x", { 192, 60 }, 30, 0.5, { 3, 3, 7, 2 }),
         } },
@@ -704,7 +704,7 @@ TacoSeshThemes["classic"] = {
             collapse = "Interface\\Buttons\\UI-MinusButton-Up",
             expand = "Interface\\Buttons\\UI-PlusButton-Up",
             highlight = "Interface\\Buttons\\UI-PlusButton-Hilight",
-            size = 14, always = true,
+            size = 14,
         },
         artTab = { shift = { 2, -1 }, parts = { {
             file = ui("PaperDollInfoFrame\\UI-Character-InActiveTab"), size = { 128, 32 }, crop = { 6, 122, 0, 32 },

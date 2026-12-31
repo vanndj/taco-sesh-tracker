@@ -342,14 +342,14 @@ test("a press on a fold line that moves the window doesn't open the line", funct
     eq(TacoSeshDB.settings.live.bossKilledOpen, true)
 end)
 
-test("leaving the window from a fold line hides the grip and the compact arrow", function()
+test("leaving the window from a fold line hides the grip, not the minimize button", function()
     local ns, LW = inside()
     kill(595)
     local f = folds(ns, "killed")[1]
     LW.frame._over = true; f:GetScript("OnEnter")(f)
     eq(LW.grip:IsShown(), true); eq(LW.compactButton:IsShown(), true)
     LW.frame._over = nil; f:GetScript("OnLeave")(f)
-    eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), false)
+    eq(LW.grip:IsShown(), false); eq(LW.compactButton:IsShown(), true)
 end)
 
 test("a death nobody hovered over shows in the list at once", function()

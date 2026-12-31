@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The live window has a minimize button that is always there: a minus at the top right, and once minimized a plus in the same place. It replaces the small arrow that showed only on hover.
+- The right-click item is now **Minimize** / **Restore**, and the setting **Minimize the live window**.
+
 ## 0.27.0 - 2026-12-28
 
 ### Added
