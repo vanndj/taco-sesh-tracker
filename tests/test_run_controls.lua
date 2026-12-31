@@ -419,6 +419,18 @@ test("the minimize button sits right of the clock, and play left of it", functio
     eq(anchor()[2], x); eq(anchor()[3], y)
 end)
 
+test("compact view: the minimize button ends above stop, with room between them", function()
+    for _, key in ipairs({ "default", "classic", "blizzard", "mage" }) do
+        local ns = farm()
+        ns.Theme:SetTheme(key)
+        ns.LiveWindow:SetCompact(true)
+        local LW = window(ns)
+        local b = LW.compactButton
+        local bottom = b._points[1][3] - b._height
+        ok(bottom > LW.stopButton._points[1][3], key .. " " .. bottom .. " " .. LW.stopButton._points[1][3])
+    end
+end)
+
 -- The header row from the left: title, play, the time line, the minimize button.
 local function headerRow(ns)
     local LW, L = window(ns)

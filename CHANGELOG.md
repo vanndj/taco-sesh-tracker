@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- The live window has a minimize button that is always there: a minus at the top right, and once minimized a plus in the same place. It replaces the small arrow that showed only on hover.
+### Changed
+- The live window has a minimize button that is always there, in every theme: a minus at the top right, and once minimized a plus in the same place. It replaces the small button left of the session time, which most themes showed only on hover.
 - The right-click item is now **Minimize** / **Restore**, and the setting **Minimize the live window**.
 
 ## 0.27.0 - 2026-12-28

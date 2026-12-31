@@ -32,7 +32,7 @@ local OLD = {
     { "bars.edge", { 1, 0.82, 0, 0.3 } },             -- progressBar edge
     { "bars.background", { 0, 0, 0, 0.7 } },          -- progressBar bg
     { "frame.liveDivider", { 1, 0.82, 0, 0.22 } },    -- divider
-    { "controls.compactArrow", "ffb84d" },            -- compact button triangles
+    { "controls.compactArrow", "ffb84d" },            -- the minimize button's minus and plus
     -- UI/BossList.lua
     { "semantic.bossAlive", "f6f0df" }, { "semantic.bossDead", "8f988f" },
     { "semantic.bossRare", "c9d6e6" }, { "semantic.bossDeadRare", "8794a3" },

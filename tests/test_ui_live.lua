@@ -265,6 +265,9 @@ test("the minimize button shows without the mouse, in every state and view", fun
     for name, go in pairs(states) do
         local ns = boot()
         go(ns)
+        local run = ns.Session:ActiveRun()
+        local kinds = { idle = "", manual = "manual", dungeon = "dungeon", raid = "raid", battleground = "battleground" }
+        eq(run and run.kind or "", kinds[name], name)
         local LW = ns.LiveWindow
         for _, compact in ipairs({ false, true }) do
             LW:SetCompact(compact); LW:Refresh()

@@ -608,7 +608,7 @@ function LW:PlaceHeader(look, y)
     local L, button = self.lines, self.compactButton
     placeHeader(L, self.frame, look, y)
     button:ClearAllPoints()
-    button:SetPoint("TOPRIGHT", -SIDE, y + math.floor((button.size - 12) / 2)) -- centered on the text
+    button:SetPoint("TOPRIGHT", -SIDE, y + math.floor((button.size - 10) / 2)) -- centered on the text
     L.time:ClearAllPoints()
     L.time:SetPoint("TOPRIGHT", -SIDE - button.size - 3, y)
 end
@@ -870,10 +870,10 @@ function LW:UpdateCompactButton()
         b:SetSize(size, size)
         b.size = size
     end
+    local highlight = art ~= nil and type(art.highlight) == "string" and art.highlight or nil
     b.bar:SetShown(not art)
     b.stem:SetShown(not art and compact)
-    b.shine:SetShown(not art)
-    local highlight = art ~= nil and type(art.highlight) == "string" and art.highlight or nil
+    b.shine:SetShown(highlight == nil) -- art without its own highlight gets the plain one
     setTexture(b.art, art and (compact and art.expand or art.collapse), atlas)
     setTexture(b.artHighlight, highlight, atlas)
 end
